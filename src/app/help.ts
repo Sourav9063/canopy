@@ -14,9 +14,15 @@ In every Canopy view, Space is the leader key
 Files
   j k  gg G  Ctrl+F Ctrl+B   move          l h   open and close folders
   Enter         open                       Shift+Enter or a   add @path
-  m             mark several, then add     /     search, n and N or p move
+  m             mark several, then add     /     search, see below
   ]g [g         next, previous changed file
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
+
+Search results, in Files, Source Control and the file finder
+  type, then Enter (Tab in the finder)   move into the matches
+  j k  n p      move                       Enter   open
+  a             add @path                  m       mark several, then a
+  Esc           back to the whole list, at the file you were on
 
 File
   Vim motions, operators, text objects, counts, visual modes, . u Ctrl+R

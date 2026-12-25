@@ -1015,9 +1015,8 @@ var app = {
     showsIgnored: true,
     index: [],
     search: void 0,
-    query: "",
-    /** Folders open before the search began; matches on the way open others only for a moment. */
-    openBeforeSearch: /* @__PURE__ */ new Set()
+    /** Matches of the last search, shown in place of the tree until Esc. */
+    results: void 0
   },
   scm: {
     root: void 0,
@@ -1025,7 +1024,8 @@ var app = {
     status: void 0,
     raw: "",
     letters: /* @__PURE__ */ new Map(),
-    changedDirs: /* @__PURE__ */ new Set(),
+    /** Folders holding changes: M when any file in them is modified, U when all are new. */
+    changedDirs: /* @__PURE__ */ new Map(),
     /** The first row is a section title, so start on the first file. */
     cursor: 1,
     top: 0,
@@ -1056,7 +1056,7 @@ function activeVim(view) {
 function isTyping() {
   if (app.confirm) return false;
   if (app.focus === "commit") return app.scm.button === void 0;
-  if (app.focus === "picker") return true;
+  if (app.focus === "picker") return !app.picker?.isListing;
   if (app.focus === "files") return app.tree.search !== void 0;
   if (app.focus === "scm") return app.scm.search !== void 0;
   return app.focus === "view" && app.view !== void 0 && activeVim(app.view).isTyping;
@@ -2291,11 +2291,14 @@ async function refreshStatus($) {
     scm.message.set("");
   }
   scm.letters = /* @__PURE__ */ new Map();
-  scm.changedDirs = /* @__PURE__ */ new Set();
+  scm.changedDirs = /* @__PURE__ */ new Map();
   for (const change of scm.status.changes) {
     const path = joinPath(scm.root, change.path);
     scm.letters.set(path, change.letter);
-    for (let dir = dirName(path); dir.length > scm.root.length; dir = dirName(dir)) scm.changedDirs.add(dir);
+    for (let dir = dirName(path); dir.length > scm.root.length; dir = dirName(dir)) {
+      const isNew = change.letter === "U" || change.letter === "A";
+      scm.changedDirs.set(dir, isNew && scm.changedDirs.get(dir) !== "M" ? "U" : "M");
+    }
   }
   const known = new Set(scm.status.changes.map(changeKey));
   scm.marks = new Set([...scm.marks].filter((key2) => known.has(key2)));
@@ -2412,12 +2415,16 @@ function changesIn(section) {
   const changes = app.scm.status?.changes.filter((c) => c.section === section) ?? [];
   return changes.sort((a, b) => a.path.localeCompare(b.path, void 0, { numeric: true }));
 }
+function shownIn(section) {
+  const needle = app.scm.query.toLowerCase();
+  return changesIn(section).filter((change) => change.path.toLowerCase().includes(needle));
+}
 function scmRows() {
   return SECTIONS.flatMap(({ id }) => {
-    const changes = changesIn(id);
+    const changes = shownIn(id);
     if (changes.length === 0) return [];
-    const header2 = { type: "section", section: id, count: changes.length };
-    return [header2, ...app.scm.collapsed.has(id) ? [] : changes.map((change) => ({ type: "change", change }))];
+    const header = { type: "section", section: id, count: changes.length };
+    return [header, ...app.scm.collapsed.has(id) && app.scm.query === "" ? [] : changes.map((change) => ({ type: "change", change }))];
   });
 }
 function allChanges() {
@@ -11443,9 +11450,10 @@ var github_dark_default_default = Object.freeze(JSON.parse('{"colors":{"activity
 var COLORS = {
   background: "#000000",
   text: "#e6edf3",
+  bright: "#ffffff",
   muted: "#8b949e",
   lineNumber: "#6e7681",
-  border: "#303030",
+  border: "#30363d",
   focus: "#1f6feb",
   link: "#58a6ff",
   added: "#3fb950",
@@ -11453,15 +11461,17 @@ var COLORS = {
   modified: "#d29922",
   purple: "#bc8cff",
   orange: "#ffa657",
-  cursorRow: "#1c1c1c",
+  cursorRow: "#0e182b",
+  selectedRow: "#1d3a63",
   selection: "#1d4272",
   search: "#5c4813",
   addedRow: "#0d2818",
   removedRow: "#2d1115",
-  fillerRow: "#0c0c0c",
+  filler: "#21262d",
+  button: "#238636",
+  buttonAlt: "#0f5323",
   cursor: "#e6edf3",
-  cursorText: "#000000",
-  bar: "#121212"
+  cursorText: "#000000"
 };
 var TAB_WIDTH = 4;
 function paintLine(paint) {
@@ -11553,7 +11563,7 @@ function packRows(rows) {
     palette,
     rows: rows.map((runs) => ({
       t: runs.map((run) => run[0]).join(""),
-      r: runs.flatMap((run) => [run[0].length, slot(run[1]), slot(run[2] ?? COLORS.background)])
+      r: runs.flatMap((run) => [run[0].length, slot(run[1]), slot(run[2] ?? COLORS.background), run[3] ? 1 : 0])
     }))
   };
 }
@@ -12148,10 +12158,8 @@ async function reveal($, path) {
   if (!isInside(app.cwd, path)) return;
   const parents = [];
   for (let dir = dirName(path); dir.length > app.cwd.length; dir = dirName(dir)) parents.unshift(dir);
-  const { open } = app.tree;
   for (const dir of [app.cwd, ...parents]) if (!app.tree.entries.has(dir)) await loadDir($, dir);
-  if (open !== app.tree.open) return;
-  for (const dir of parents) open.add(dir);
+  for (const dir of parents) app.tree.open.add(dir);
   rebuildRows();
   const at = app.tree.rows.findIndex((row) => row.path === path);
   if (at >= 0) app.tree.cursor = at;
@@ -12189,20 +12197,11 @@ async function walk($) {
   }
   return files.sort();
 }
-function searchMatches(query) {
+function searchTree(query) {
   const needle = query.toLowerCase();
-  if (needle === "") return [];
   const inName = app.tree.index.filter((path) => baseName(path).toLowerCase().includes(needle));
-  return inName.length > 0 ? inName : app.tree.index.filter((path) => path.toLowerCase().includes(needle));
-}
-async function goToMatch($, direction) {
-  const matches2 = searchMatches(app.tree.query);
-  if (matches2.length === 0) throw new Error(app.tree.query === "" ? "Search first with /" : `Not found: ${app.tree.query}`);
-  const row = app.tree.rows[app.tree.cursor];
-  const here = row ? matches2.indexOf(relativePath(app.cwd, row.path)) : -1;
-  const next = here < 0 ? direction === 1 ? 0 : matches2.length - 1 : (here + direction + matches2.length) % matches2.length;
-  await reveal($, joinPath(app.cwd, matches2[next]));
-  app.notice = { text: `/${app.tree.query}  ${next + 1} of ${matches2.length}`, isError: false };
+  const paths = inName.length > 0 ? inName : app.tree.index.filter((path) => path.toLowerCase().includes(needle));
+  app.tree.results = needle === "" ? void 0 : { query, paths, cursor: 0, top: 0 };
 }
 
 // src/app/attach.ts
@@ -12313,9 +12312,15 @@ In every Canopy view, Space is the leader key
 Files
   j k  gg G  Ctrl+F Ctrl+B   move          l h   open and close folders
   Enter         open                       Shift+Enter or a   add @path
-  m             mark several, then add     /     search, n and N or p move
+  m             mark several, then add     /     search, see below
   ]g [g         next, previous changed file
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
+
+Search results, in Files, Source Control and the file finder
+  type, then Enter (Tab in the finder)   move into the matches
+  j k  n p      move                       Enter   open
+  a             add @path                  m       mark several, then a
+  Esc           back to the whole list, at the file you were on
 
 File
   Vim motions, operators, text objects, counts, visual modes, . u Ctrl+R
@@ -12411,7 +12416,7 @@ async function openBranches($) {
   showPicker("branches", "Switch branch");
 }
 function showPicker(kind, title) {
-  app.picker = { kind, title, input: new LineInput(), items: [], cursor: 0, top: 0 };
+  app.picker = { kind, title, input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: /* @__PURE__ */ new Set() };
   if (app.focus !== "picker") app.pickerReturn = app.focus;
   app.focus = "picker";
   filterPicker();
@@ -12452,9 +12457,12 @@ function acceptPicker($) {
     else start($, switchBranch($, { name: value, action }));
   });
 }
-function pickedPath() {
+function pickedPaths() {
   const { picker } = app;
-  return picker?.kind === "files" ? picker.items[picker.cursor]?.value : void 0;
+  if (picker?.kind !== "files") return [];
+  const current = picker.items[picker.cursor]?.value;
+  if (picker.marks.size > 0) return [...picker.marks];
+  return current === void 0 ? [] : [current];
 }
 
 // src/app/control.ts
@@ -12477,6 +12485,7 @@ function handleKey($, key2) {
   }
   if (app.focus === "view" && app.view) return viewKey($, app.view, key2);
   if (app.focus === "commit") return buttonKey($, key2);
+  if (app.focus === "picker") return pickerListKey($, key2);
   return app.focus === "files" ? filesKey($, key2) : scmKey($, key2);
 }
 function wantsRawKey() {
@@ -12510,7 +12519,7 @@ async function openSidebar($) {
     app.sidebarSeat = "band";
     return;
   }
-  const opened = await $.ui.open({ id: PANE_ID, title: "Canopy", columns: app.options.sidebarWidth, rows: 16 });
+  const opened = await $.ui.open({ id: PANE_ID, title: "Canopy", columns: app.options.sidebarWidth, rows: 16, backgroundColor: "transparent" });
   app.sidebarSeat = opened.isPlaced ? "pane" : "band";
 }
 function toPrompt() {
@@ -12627,16 +12636,10 @@ function activeInput() {
 }
 function afterTyping($) {
   if (app.focus === "picker") filterPicker();
-  if (app.focus === "files" && app.tree.search) {
-    app.tree.query = app.tree.search.text;
-    const first = searchMatches(app.tree.query)[0];
-    app.tree.open = new Set(app.tree.openBeforeSearch);
-    if (first !== void 0) start($, reveal($, joinPath(app.cwd, first)));
-    else rebuildRows();
-  }
+  if (app.focus === "files" && app.tree.search) searchTree(app.tree.search.text);
   if (app.focus === "scm" && app.scm.search) {
     app.scm.query = app.scm.search.text;
-    findChange(1, 0);
+    app.scm.cursor = firstChange();
   }
   if (app.focus === "view" && app.view) afterVim(app.view);
 }
@@ -12657,14 +12660,36 @@ function typeKey($, key2) {
       return true;
   }
   const list = app.focus === "files" ? app.tree : app.scm;
-  if (key2 === "Esc" || key2 === "Enter") {
-    if (key2 === "Esc") list.query = "";
+  if (key2 === "Up" || key2 === "Down" || key2 === "S-Enter") return app.focus === "files" ? filesKey($, key2) : scmKey($, key2);
+  if (key2 === "Esc") {
+    clearSearch($);
+    return true;
+  }
+  if (key2 === "Enter" || key2 === "Tab") {
     list.search = void 0;
     return true;
   }
   if (!list.search?.feed(key2)) return false;
   afterTyping($);
   return true;
+}
+function firstChange() {
+  return Math.max(0, scmRows().findIndex((row) => row.type === "change"));
+}
+function clearSearch($) {
+  if (app.focus === "scm") {
+    const row = scmRows()[app.scm.cursor];
+    app.scm.search = void 0;
+    app.scm.query = "";
+    const at = scmRows().findIndex((r) => r.type === "change" && row?.type === "change" && changeKey(r.change) === changeKey(row.change));
+    app.scm.cursor = at < 0 ? firstChange() : at;
+    return;
+  }
+  const { results } = app.tree;
+  app.tree.search = void 0;
+  app.tree.results = void 0;
+  const path = results?.paths[results.cursor];
+  if (path !== void 0) start($, reveal($, joinPath(app.cwd, path)));
 }
 function pickerKey($, key2) {
   const { picker } = app;
@@ -12677,25 +12702,76 @@ function pickerKey($, key2) {
     case "Enter":
       acceptPicker($);
       return true;
+    case "Tab":
+      picker.isListing = true;
+      return true;
     case "Down":
     case "C-n":
-    case "Tab":
       picker.cursor = Math.min(last, picker.cursor + 1);
       return true;
     case "Up":
     case "C-p":
-    case "S-Tab":
       picker.cursor = Math.max(0, picker.cursor - 1);
       return true;
-    case "S-Enter": {
-      const path = pickedPath();
-      if (path !== void 0) attachPaths($, [path]);
+    case "S-Enter":
+      addPicked($);
       return true;
-    }
   }
   if (!picker.input.feed(key2)) return false;
   filterPicker();
   return true;
+}
+function addPicked($) {
+  const paths = pickedPaths();
+  if (paths.length > 0) attachPaths($, paths);
+  app.picker?.marks.clear();
+}
+function pickerListKey($, key2) {
+  const { picker } = app;
+  if (!picker) return false;
+  const moved = listMove(key2, picker.cursor, picker.items.length, 15);
+  if (moved !== void 0) {
+    picker.cursor = moved;
+    return true;
+  }
+  app.prefix = "";
+  switch (key2) {
+    case "n":
+      picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1);
+      return true;
+    case "N":
+    case "p":
+      picker.cursor = Math.max(0, picker.cursor - 1);
+      return true;
+    case "a":
+    case "S-Enter":
+      addPicked($);
+      return true;
+    case "m": {
+      const item = picker.items[picker.cursor];
+      if (item && picker.kind === "files") toggle(picker.marks, item.value);
+      picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1);
+      return true;
+    }
+    case "Enter":
+    case "l":
+    case "Right":
+      acceptPicker($);
+      return true;
+    case "Tab":
+    case "/":
+    case "i":
+      picker.isListing = false;
+      return true;
+    case "Esc":
+      if (picker.marks.size > 0) picker.marks.clear();
+      else closePicker();
+      return true;
+    case "q":
+      closePicker();
+      return true;
+  }
+  return !key2.includes("-");
 }
 function listMove(key2, at, size, page) {
   const clamp = (n) => Math.max(0, Math.min(size - 1, n));
@@ -12735,6 +12811,7 @@ function takePrefix() {
 }
 function filesKey($, key2) {
   const { tree } = app;
+  if (tree.results) return resultsKey($, key2);
   const moved = /[\][]$/.test(app.prefix) ? void 0 : listMove(key2, tree.cursor, tree.rows.length, 15);
   if (moved !== void 0) {
     tree.cursor = moved;
@@ -12782,15 +12859,7 @@ function filesKey($, key2) {
       return true;
     case "/":
       tree.search = new LineInput();
-      tree.openBeforeSearch = new Set(tree.open);
-      start($, loadIndex($));
-      return true;
-    case "n":
-      start($, goToMatch($, 1));
-      return true;
-    case "N":
-    case "p":
-      start($, goToMatch($, -1));
+      start($, loadIndex($).then(() => tree.search ? searchTree(tree.search.text) : void 0));
       return true;
     case "H":
       tree.showsHidden = !tree.showsHidden;
@@ -12824,6 +12893,69 @@ function filesKey($, key2) {
   }
   return !key2.includes("-");
 }
+function resultsKey($, key2) {
+  const { tree } = app;
+  const { results } = tree;
+  if (!results) return false;
+  const last = results.paths.length - 1;
+  const moved = listMove(key2, results.cursor, results.paths.length, 15);
+  if (moved !== void 0) {
+    results.cursor = moved;
+    return true;
+  }
+  app.prefix = "";
+  const name = results.paths[results.cursor];
+  const path = name === void 0 ? void 0 : joinPath(app.cwd, name);
+  switch (key2) {
+    case "n":
+      results.cursor = results.cursor === last ? 0 : results.cursor + 1;
+      return true;
+    case "N":
+    case "p":
+      results.cursor = results.cursor === 0 ? Math.max(0, last) : results.cursor - 1;
+      return true;
+    case "Enter":
+    case "l":
+    case "Right":
+      if (path !== void 0) leaveFile($, () => start($, openFile($, path)));
+      return true;
+    case "S-Enter":
+    case "a": {
+      const paths = tree.marks.size > 0 ? [...tree.marks].map((marked) => relativePath(app.cwd, marked) + (tree.entries.has(marked) ? "/" : "")) : name === void 0 ? [] : [name];
+      if (paths.length > 0) attachPaths($, paths);
+      tree.marks.clear();
+      return true;
+    }
+    case "m":
+      if (path !== void 0) toggle(tree.marks, path);
+      results.cursor = Math.min(Math.max(0, last), results.cursor + 1);
+      return true;
+    case "y":
+      if (name !== void 0) start($, $.ui.copy({ text: name }).then(() => say($, "Copied the path")));
+      return true;
+    case "/":
+    case "i":
+      tree.search = new LineInput();
+      if (key2 === "i") tree.search.set(results.query);
+      else tree.results = void 0;
+      return true;
+    case "?":
+      runLeader($, "?");
+      return true;
+    case "Tab":
+      app.focus = "scm";
+      return true;
+    case "Esc":
+    case "h":
+    case "Left":
+    case "BS":
+      clearSearch($);
+      return true;
+    case "q":
+      return toPrompt();
+  }
+  return !key2.includes("-");
+}
 function toggle(set, value) {
   if (!set.delete(value)) set.add(value);
 }
@@ -12843,7 +12975,7 @@ async function refreshAll($) {
 function selectedChanges(row) {
   if (app.scm.marks.size > 0) return allChanges().filter((c) => app.scm.marks.has(changeKey(c)));
   if (!row) return [];
-  return row.type === "section" ? changesIn(row.section) : [row.change];
+  return row.type === "section" ? shownIn(row.section) : [row.change];
 }
 function scmKey($, key2) {
   const { scm } = app;
@@ -12880,10 +13012,10 @@ function scmKey($, key2) {
       start($, stageSelected($, row));
       return true;
     case "S":
-      start($, stage($, [...changesIn("changes"), ...changesIn("conflicts")]).then(() => refreshStatus($)));
+      start($, stage($, [...shownIn("changes"), ...shownIn("conflicts")]).then(() => refreshStatus($)));
       return true;
     case "U":
-      start($, unstage($, changesIn("staged")).then(() => refreshStatus($)));
+      start($, unstage($, shownIn("staged")).then(() => refreshStatus($)));
       return true;
     case "x":
       askDiscard($, row);
@@ -12901,6 +13033,7 @@ function scmKey($, key2) {
       return true;
     case "c":
     case "i":
+      if (scm.query !== "") clearSearch($);
       app.focus = "commit";
       scm.button = void 0;
       return true;
@@ -12909,13 +13042,14 @@ function scmKey($, key2) {
       return true;
     case "/":
       scm.search = new LineInput();
+      scm.query = "";
       return true;
     case "n":
-      findChange(1);
+      scm.cursor = Math.min(rows.length - 1, scm.cursor + 1);
       return true;
     case "N":
     case "p":
-      findChange(-1);
+      scm.cursor = Math.max(0, scm.cursor - 1);
       return true;
     case "}":
     case "{": {
@@ -12934,6 +13068,7 @@ function scmKey($, key2) {
       return true;
     case "Esc":
       if (scm.marks.size > 0) return scm.marks.clear(), true;
+      if (scm.query !== "") return clearSearch($), true;
       return toPrompt();
     case "q":
       return toPrompt();
@@ -12970,19 +13105,6 @@ function addChanges($, row) {
   if (present.length > 0) attachPaths($, [...new Set(present.map((c) => relativePath(app.cwd, changePath(c))))]);
   for (const change of changes) if (change.letter === "D") start($, attachChange($, change));
   app.scm.marks.clear();
-}
-function findChange(direction, offset = 1) {
-  const rows = scmRows();
-  const needle = app.scm.query.toLowerCase();
-  if (needle === "") return;
-  for (let n = offset; n <= rows.length; n++) {
-    const at = ((app.scm.cursor + direction * n) % rows.length + rows.length) % rows.length;
-    const row = rows[at];
-    if (row?.type === "change" && row.change.path.toLowerCase().includes(needle)) {
-      app.scm.cursor = at;
-      return;
-    }
-  }
 }
 function buttonKey($, key2) {
   const { scm } = app;
@@ -13247,10 +13369,10 @@ function widthOf(text2) {
 function fitRuns(runs, width, background) {
   const out = [];
   let left = width;
-  for (const [text2, color, bg] of runs) {
+  for (const [text2, color, bg, isBold = false] of runs) {
     if (left <= 0) break;
     const size = widthOf(text2);
-    out.push([size <= left ? text2 : fitText(text2, left), color, bg ?? background]);
+    out.push([size <= left ? text2 : fitText(text2, left), color, bg ?? background, isBold]);
     left -= Math.min(size, left);
   }
   if (left > 0) out.push([" ".repeat(left), COLORS.text, background]);
@@ -13260,12 +13382,25 @@ function twoEnds(left, right, width, background) {
   const rightWidth = Math.min(width, right.reduce((sum, run) => sum + widthOf(run[0]), 0));
   return [...fitRuns(left, width - rightWidth, background), ...fitRuns(right, rightWidth, background)];
 }
+var TOP = { left: "\u256D", right: "\u256E" };
+var BOTTOM = { left: "\u2570", right: "\u256F" };
+function edgeRow(edge, left, right, width, color) {
+  const sizeOf = (runs) => runs.reduce((sum, run) => sum + widthOf(run[0]), 0);
+  const room = Math.max(0, width - 4);
+  const rightRuns = sizeOf(right) + 4 > room ? [] : right;
+  const leftSize = Math.min(sizeOf(left), room - sizeOf(rightRuns));
+  const line = "\u2500".repeat(room - leftSize - sizeOf(rightRuns));
+  return [[`${edge.left}\u2500`, color], ...fitRuns(left, leftSize, COLORS.background), [line, color], ...rightRuns, [`\u2500${edge.right}`, color]];
+}
+function boxed(row, color) {
+  return [["\u2502", color], ...row, ["\u2502", color]];
+}
 
 // src/ui/sidebar-frame.ts
 var sidebarZones = [];
-var MIN_ROWS_FOR_BOTH = 22;
+var MIN_ROWS_FOR_BOTH = 24;
+var MIN_SCM_ROWS = 11;
 var MAX_MESSAGE_ROWS = 5;
-var CURSOR_FOCUSED = "#1d3a63";
 var LETTER_COLORS = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, "!": COLORS.removed };
 var lastSection = "files";
 function sidebarRows(width, height) {
@@ -13280,8 +13415,8 @@ function sidebarRows(width, height) {
     if (lastSection === "scm") addScm(rows, width, room);
     else addTop(rows, width, room);
   } else {
-    const wanted = 5 + messageRows(width).length + scmRows().length;
-    const scmHeight = Math.max(9, Math.min(wanted, Math.floor(room * (lastSection === "scm" ? 0.6 : 0.45))));
+    const wanted = 4 + messageRows(width).length + scmRows().length;
+    const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === "scm" ? 0.6 : 0.45))));
     addTop(rows, width, room - scmHeight);
     addScm(rows, width, scmHeight);
   }
@@ -13291,9 +13426,10 @@ function addTop(rows, width, height) {
   if (app.picker) addPicker(rows, width, height);
   else addFiles(rows, width, height);
 }
-function header(title, detail, isFocused, width) {
-  const background = isFocused ? COLORS.focus : COLORS.cursorRow;
-  return twoEnds([[` ${title}`, isFocused ? "#ffffff" : COLORS.text], [`  ${clean(detail)}`, isFocused ? "#cae8ff" : COLORS.muted]], [], width, background);
+function addHeader(rows, title, detail, isFocused, width, focus) {
+  if (focus) for (const y of [rows.length, rows.length + 1]) sidebarZones.push({ y, from: 0, to: width, action: { type: "focus", focus } });
+  rows.push([["\u2500".repeat(width), isFocused ? COLORS.focus : COLORS.border]]);
+  rows.push(twoEnds([[" \u25BE ", isFocused ? COLORS.link : COLORS.muted], [clean(title), isFocused ? COLORS.bright : COLORS.text, void 0, true]], [[`${clean(detail)} `, COLORS.muted]], width, COLORS.background));
 }
 function scrollTop(top, cursor, size, height) {
   const margin = Math.min(2, Math.floor((height - 1) / 2));
@@ -13310,64 +13446,101 @@ function addList(rows, items, top, height, width, type, draw) {
     }
   }
 }
-function inputRow(sign, input, width, background = COLORS.bar) {
+function inputRow(sign, input, width) {
   const before = clean(input.text.slice(0, input.cursor));
   const under = clean([...input.text.slice(input.cursor)][0] ?? " ");
   const after = clean(input.text.slice(input.cursor + under.length));
   const room = width - widthOf(sign) - 2;
   const cut = widthOf(before) > room ? before.slice(-room) : before;
-  return fitRuns([[sign, COLORS.link], [cut, COLORS.text], [under, COLORS.cursorText, COLORS.cursor], [after, COLORS.text]], width, background);
+  return fitRuns([[sign, COLORS.link], [cut, COLORS.text], [under, COLORS.cursorText, COLORS.cursor], [after, COLORS.text]], width, COLORS.background);
+}
+function outlined(lines, detail, isTyping2, width) {
+  const color = isTyping2 ? COLORS.focus : COLORS.border;
+  const right = detail === "" ? [] : [[` ${detail} `, COLORS.muted]];
+  return [edgeRow(TOP, [], [], width, color), ...lines.map((line) => boxed(line, color)), edgeRow(BOTTOM, [], right, width, color)];
+}
+function searchBox(sign, text2, input, count, width) {
+  const line = input ? inputRow(sign, input, width - 2) : fitRuns([[sign, COLORS.muted], [clean(text2), COLORS.text]], width - 2, COLORS.background);
+  return outlined([line], count, input !== void 0, width);
+}
+function highlighted(name, query, color) {
+  const at = query === "" ? -1 : name.toLowerCase().indexOf(query.toLowerCase());
+  if (at < 0) return [[name, color]];
+  const end = at + query.length;
+  return [[name.slice(0, at), color], [name.slice(at, end), color, COLORS.search], [name.slice(end), color]];
+}
+function positionIn(cursor, size) {
+  return size === 0 ? "no matches" : `${cursor + 1} of ${size}`;
 }
 function addFiles(rows, width, height) {
   const { tree } = app;
+  const { results } = tree;
+  const end = rows.length + height;
   const isFocused = app.focus === "files";
-  sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "files" } });
-  rows.push(header("FILES", baseName(app.cwd), isFocused, width));
-  if (tree.search) rows.push(inputRow(" /", tree.search, width));
-  const listHeight = Math.max(1, height - 1 - (tree.search ? 1 : 0));
+  addHeader(rows, baseName(app.cwd), tree.marks.size > 0 ? `${tree.marks.size} marked` : "", isFocused, width, "files");
+  if (tree.search || results) {
+    rows.push(...searchBox(" / ", results?.query ?? "", tree.search, results ? positionIn(results.cursor, results.paths.length) : "", width));
+  }
+  const listHeight = Math.max(1, end - rows.length);
+  if (results) {
+    results.top = scrollTop(results.top, results.cursor, results.paths.length, listHeight);
+    addList(rows, results.paths, results.top, listHeight, width, "file", (path, index) => resultRow(path, results.query, index === results.cursor, isFocused, width));
+    return;
+  }
   tree.top = scrollTop(tree.top, tree.cursor, tree.rows.length, listHeight);
   addList(rows, tree.rows, tree.top, listHeight, width, "file", (row, index) => fileRow(row, index === tree.cursor, isFocused, width));
 }
+function markOf(path) {
+  const { tree, view } = app;
+  if (tree.marks.has(path)) return ["\u2713", COLORS.added];
+  return view !== void 0 && view.kind !== "text" && view.path === path ? ["\u258C", COLORS.focus] : [" ", COLORS.text];
+}
+function nameColor(path) {
+  const letter = app.scm.letters.get(path) ?? app.scm.changedDirs.get(path);
+  if (app.tree.ignored.has(path)) return COLORS.lineNumber;
+  return letter === void 0 ? COLORS.text : LETTER_COLORS[letter] ?? COLORS.text;
+}
+function letterRun(path) {
+  const letter = app.scm.letters.get(path);
+  if (letter !== void 0) return [` ${letter} `, nameColor(path)];
+  return [app.scm.changedDirs.has(path) ? " \u25CF " : "", nameColor(path)];
+}
+function resultRow(name, query, isCursor, isFocused, width) {
+  const path = joinPath(app.cwd, name);
+  const dir = name.includes("/") ? dirName(name) : "";
+  const base = baseName(name);
+  const isInName = base.toLowerCase().includes(query.toLowerCase());
+  const pieces = [...highlighted(clean(base), query, nameColor(path)), ["  ", COLORS.text], ...highlighted(clean(dir), isInName ? "" : query, COLORS.muted)];
+  return twoEnds([markOf(path), [" ", COLORS.text], ...pieces], [letterRun(path)], width, rowBackground(isCursor, isFocused));
+}
 function rowBackground(isCursor, isFocused) {
   if (!isCursor) return COLORS.background;
-  return isFocused ? CURSOR_FOCUSED : COLORS.cursorRow;
+  return isFocused ? COLORS.selectedRow : COLORS.cursorRow;
 }
 function fileRow(row, isCursor, isFocused, width) {
-  const { tree, scm, view } = app;
-  const letter = scm.letters.get(row.path);
-  const hasChanges = row.isDir && scm.changedDirs.has(row.path);
-  const isOpenFile = view !== void 0 && view.kind !== "text" && view.path === row.path;
-  const background = rowBackground(isCursor, isFocused);
-  const color = tree.ignored.has(row.path) ? COLORS.lineNumber : letter ? LETTER_COLORS[letter] ?? COLORS.text : hasChanges ? COLORS.modified : row.isDir ? COLORS.link : COLORS.text;
-  const mark2 = tree.marks.has(row.path) ? ["\u2713", COLORS.added] : isOpenFile ? ["\u258C", COLORS.focus] : [" ", COLORS.text];
   const sign = row.isDir ? row.isOpen ? "\u25BE " : "\u25B8 " : "  ";
   const name = clean(row.name) + (row.isDir ? "/" : "");
-  const found = tree.query === "" ? -1 : name.toLowerCase().indexOf(tree.query.toLowerCase());
-  const pieces = found < 0 ? [[name, color]] : [
-    [name.slice(0, found), color],
-    [name.slice(found, found + tree.query.length), color, COLORS.search],
-    [name.slice(found + tree.query.length), color]
-  ];
-  return twoEnds([mark2, ["\u2502 ".repeat(row.depth), COLORS.border], [sign, COLORS.muted], ...pieces], [letter ? [` ${letter} `, LETTER_COLORS[letter] ?? COLORS.text] : [hasChanges ? " \u25CF " : "", COLORS.modified]], width, background);
+  return twoEnds([markOf(row.path), ["\u2502 ".repeat(row.depth), COLORS.border], [sign, COLORS.muted], [name, nameColor(row.path)]], [letterRun(row.path)], width, rowBackground(isCursor, isFocused));
 }
 function addPicker(rows, width, height) {
   const { picker } = app;
   if (!picker) return;
-  rows.push(header(picker.title.toUpperCase(), String(picker.items.length), true, width));
-  rows.push(inputRow(" > ", picker.input, width));
-  const listHeight = Math.max(1, height - 2);
+  const end = rows.length + height;
+  addHeader(rows, picker.title, picker.marks.size > 0 ? `${picker.marks.size} marked` : "", true, width);
+  rows.push(...searchBox(" > ", picker.input.text, picker.isListing ? void 0 : picker.input, positionIn(picker.cursor, picker.items.length), width));
+  const listHeight = Math.max(1, end - rows.length);
   picker.top = scrollTop(picker.top, picker.cursor, picker.items.length, listHeight);
   addList(rows, picker.items, picker.top, listHeight, width, "picker", (item, index) => {
-    const background = rowBackground(index === picker.cursor, true);
-    return fitRuns([[index === picker.cursor ? " \u276F " : "   ", COLORS.link], [clean(item.label), item.action === "create" ? COLORS.added : COLORS.text], [`  ${clean(item.detail)}`, COLORS.lineNumber]], width, background);
+    const isCursor = index === picker.cursor;
+    const sign = picker.marks.has(item.value) ? [" \u2713 ", COLORS.added] : [isCursor ? " \u276F " : "   ", COLORS.link];
+    return fitRuns([sign, [clean(item.label), item.action === "create" ? COLORS.added : COLORS.text], [`  ${clean(item.detail)}`, COLORS.muted]], width, rowBackground(isCursor, true));
   });
 }
 function addScm(rows, width, height) {
   const { scm } = app;
   const start2 = rows.length;
   const isListFocused = app.focus === "scm";
-  sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "scm" } });
-  rows.push(header("SOURCE CONTROL", scm.busy === "" ? "" : `${scm.busy}\u2026`, isListFocused || app.focus === "commit", width));
+  addHeader(rows, "Source Control", scm.busy === "" ? "" : `${scm.busy}\u2026`, isListFocused || app.focus === "commit", width, "scm");
   if (!scm.status) {
     rows.push(fitRuns([[scm.root === void 0 ? "  Not a Git repository" : "  Reading\u2026", COLORS.muted]], width, COLORS.background));
     while (rows.length < start2 + height) rows.push(fitRuns([], width, COLORS.background));
@@ -13378,12 +13551,13 @@ function addScm(rows, width, height) {
     rows.push(row);
   }
   rows.push(buttonRow(width, rows.length), branchRow(width, rows.length + 1));
-  if (scm.search) rows.push(inputRow(" /", scm.search, width));
+  if (scm.search) rows.push(inputRow(" / ", scm.search, width));
+  else if (scm.query !== "") rows.push(fitRuns([[" / ", COLORS.muted], [clean(scm.query), COLORS.text]], width, COLORS.background));
   const items = scmRows();
   scm.cursor = Math.max(0, Math.min(scm.cursor, items.length - 1));
   const listHeight = Math.max(1, start2 + height - rows.length);
   if (items.length === 0) {
-    rows.push(fitRuns([["  No changes", COLORS.muted]], width, COLORS.background));
+    rows.push(fitRuns([[scm.query === "" ? "  No changes" : "  No matches", COLORS.muted]], width, COLORS.background));
     while (rows.length < start2 + height) rows.push(fitRuns([], width, COLORS.background));
     return;
   }
@@ -13393,27 +13567,31 @@ function addScm(rows, width, height) {
 function messageRows(width) {
   const { message, button } = app.scm;
   const isTyping2 = app.focus === "commit" && button === void 0;
-  if (message.text === "" && !isTyping2) return [fitRuns([["  Message  (c to write)", COLORS.lineNumber]], width, COLORS.bar)];
+  const inner = width - 2;
+  if (message.text === "" && !isTyping2) return outlined([fitRuns([[" Message (c to write)", COLORS.muted]], inner, COLORS.background)], "", false, width);
   const lines = message.text.split("\n");
   const cursorLine = message.text.slice(0, message.cursor).split("\n").length - 1;
   const first = Math.max(0, Math.min(cursorLine - MAX_MESSAGE_ROWS + 1, lines.length - 1));
-  const lineStart = message.text.lastIndexOf("\n", message.cursor - 1) + 1;
-  return lines.slice(first, first + MAX_MESSAGE_ROWS).map((line, n) => {
-    if (!isTyping2 || first + n !== cursorLine) return fitRuns([[`  ${clean(line)}`, COLORS.text]], width, COLORS.bar);
-    const input = { text: line, cursor: message.cursor === 0 ? 0 : message.cursor - lineStart };
-    return inputRow("  ", input, width);
+  const lineStart = message.cursor === 0 ? 0 : message.text.lastIndexOf("\n", message.cursor - 1) + 1;
+  const shown = lines.slice(first, first + MAX_MESSAGE_ROWS).map((line, n) => {
+    if (!isTyping2 || first + n !== cursorLine) return fitRuns([[` ${clean(line)}`, COLORS.text]], inner, COLORS.background);
+    return inputRow(" ", { text: line, cursor: message.cursor - lineStart }, inner);
   });
+  return outlined(shown, "", isTyping2, width);
 }
 function buttonRow(width, y) {
-  const labels = [" \u2713 Commit ", " Commit + Push "];
-  const runs = [[" ", COLORS.text]];
-  let x = 1;
-  labels.forEach((label, index) => {
+  const push2 = " Commit + Push ";
+  const room = Math.max(10, width - widthOf(push2) - 1);
+  const commit2 = "\u2713 Commit".padStart(Math.floor((room + 8) / 2)).padEnd(room);
+  const runs = [];
+  let x = 0;
+  for (const [index, label] of [commit2, push2].entries()) {
     const isFocused = app.focus === "commit" && app.scm.button === index;
     sidebarZones.push({ y, from: x, to: x + widthOf(label), action: { type: "button", index } });
-    runs.push([label, isFocused ? "#000000" : "#ffffff", isFocused ? "#ffffff" : index === 0 ? "#238636" : COLORS.border], [" ", COLORS.text]);
+    if (index > 0) runs.push([" ", COLORS.text]);
+    runs.push([label, COLORS.bright, isFocused ? COLORS.focus : index === 0 ? COLORS.button : COLORS.buttonAlt, true]);
     x += widthOf(label) + 1;
-  });
+  }
   return fitRuns(runs, width, COLORS.background);
 }
 function branchRow(width, y) {
@@ -13422,19 +13600,19 @@ function branchRow(width, y) {
   const isFocused = app.focus === "commit" && button === 2;
   sidebarZones.push({ y, from: 0, to: width, action: { type: "button", index: 2 } });
   const sync = `${status.ahead > 0 ? `\u2191${status.ahead} ` : ""}${status.behind > 0 ? `\u2193${status.behind} ` : ""}${status.upstream === void 0 && !status.isDetached ? "not pushed " : ""}`;
-  return twoEnds([[" ", COLORS.text], [` \u2387 ${clean(status.branch)} \u25BE `, isFocused ? "#000000" : COLORS.purple, isFocused ? "#ffffff" : COLORS.cursorRow]], [[sync, COLORS.muted]], width, COLORS.background);
+  return twoEnds([[` \u2387 ${clean(status.branch)} \u25BE `, isFocused ? COLORS.bright : COLORS.link, isFocused ? COLORS.focus : COLORS.background]], [[sync, COLORS.muted]], width, COLORS.background);
 }
 function scmRow(row, isCursor, isFocused, width) {
   const background = rowBackground(isCursor, isFocused);
   if (row.type === "section") {
     const title = SECTIONS.find((s) => s.id === row.section)?.title ?? row.section;
-    return fitRuns([[app.scm.collapsed.has(row.section) ? " \u25B8 " : " \u25BE ", COLORS.muted], [title, COLORS.text], [`  ${row.count}`, COLORS.muted]], width, background);
+    return twoEnds([[app.scm.collapsed.has(row.section) && app.scm.query === "" ? " \u25B8 " : " \u25BE ", COLORS.muted], [title, COLORS.text, void 0, true]], [[` ${row.count} `, COLORS.bright, COLORS.focus], [" ", COLORS.text]], width, background);
   }
   const { change } = row;
   const isMarked = app.scm.marks.has(`${change.section}:${change.path}`);
   const dir = change.path.includes("/") ? dirName(change.path) : "";
   const color = LETTER_COLORS[change.letter] ?? COLORS.text;
-  return twoEnds([[isMarked ? " \u2713 " : "   ", COLORS.added], [clean(baseName(change.path)), color], [`  ${clean(dir)}`, COLORS.lineNumber]], [[` ${change.letter} `, color]], width, background);
+  return twoEnds([[isMarked ? " \u2713 " : "   ", COLORS.added], ...highlighted(clean(baseName(change.path)), app.scm.query, color), [`  ${clean(dir)}`, COLORS.muted]], [[` ${change.letter} `, color]], width, background);
 }
 function bottomRows(width) {
   const { focus } = app;
@@ -13451,18 +13629,29 @@ function wrap(text2, color, width) {
     if (last !== "" && widthOf(last) + widthOf(word) + 1 > width - 2) lines.push(word);
     else lines[lines.length - 1] = last === "" ? word : `${last} ${word}`;
   }
-  return lines.slice(0, 6).map((line) => fitRuns([[` ${line}`, color]], width, COLORS.bar));
+  return lines.slice(0, 6).map((line) => fitRuns([[` ${line}`, color]], width, COLORS.background));
 }
 function hintRow(focus, width) {
-  if (focus === "view" || focus === "prompt") return fitRuns([[" Spc Spc e files  s source control", COLORS.lineNumber]], width, COLORS.bar);
-  if (app.hasLeader) return fitRuns([[" Space ", "#ffffff", COLORS.focus], [" e s f b r p  a add  Esc", COLORS.text]], width, COLORS.bar);
-  const hint = {
-    files: app.tree.search ? "Enter keep  Esc clear" : "S-Enter add  / search  ? keys",
-    scm: "s stage  c commit  b branch  ? keys",
-    commit: app.scm.button === void 0 ? "Enter to buttons  S-Enter new line" : "Enter press  Tab next  Esc back",
-    picker: app.picker?.kind === "files" ? "Enter open  S-Enter add  Esc" : "Enter switch  Esc cancel"
-  }[focus];
-  return twoEnds([[` ${hint}`, COLORS.lineNumber]], [[app.prefix ? ` ${app.prefix} ` : "", COLORS.modified]], width, COLORS.bar);
+  if (focus === "view" || focus === "prompt") return fitRuns([[" Spc Spc e files  s source control", COLORS.muted]], width, COLORS.background);
+  if (app.hasLeader) return fitRuns([[" Space ", COLORS.link, void 0, true], [" e s f b r p  a add  Esc", COLORS.text]], width, COLORS.background);
+  return twoEnds([[` ${hintFor(focus)}`, COLORS.muted]], [[app.prefix ? ` ${app.prefix} ` : "", COLORS.modified]], width, COLORS.background);
+}
+var RESULT_KEYS = "j k move  a add  m mark  Esc";
+function hintFor(focus) {
+  const { tree, scm, picker } = app;
+  switch (focus) {
+    case "files":
+      if (tree.search) return "Enter to the matches  Esc clear";
+      return tree.results ? RESULT_KEYS : "a add  m mark  / search  ? keys";
+    case "scm":
+      if (scm.search) return "Enter to the matches  Esc clear";
+      return "s stage  c commit  / search  ? keys";
+    case "commit":
+      return scm.button === void 0 ? "Enter to buttons  S-Enter new line" : "Enter press  Tab next  Esc back";
+    case "picker":
+      if (picker?.kind !== "files") return "Enter switch  Esc cancel";
+      return picker.isListing ? RESULT_KEYS : "Enter open  Tab to the matches";
+  }
 }
 
 // src/ui/view-frame.ts
@@ -13473,16 +13662,19 @@ var CHANGED_TEXT = { old: "#7d2429", new: "#1a5c2e" };
 var viewHit = { top: 1, gutter: 0, split: 0 };
 function viewRows(view, width, height) {
   const isFocused = app.focus === "view";
+  const frameWidth = width;
+  const color = isFocused ? COLORS.focus : COLORS.border;
+  width -= 2;
   if (view.kind === "diff") matchLayout(view, width);
   const isReplay = view.kind === "diff" && view.source.type === "replay";
-  const head2 = [titleRow(view, width, isFocused), ...isReplay ? [timelineRow(view, width)] : []];
+  const head2 = [titleRow(view, frameWidth, isFocused, color), ...isReplay ? [boxed(timelineRow(view, width), color)] : []];
   const bodyHeight = Math.max(1, height - head2.length - 1);
   const vim = activeVim(view);
   vim.view.height = bodyHeight;
   keepCursorVisible(vim, bodyHeight);
   viewHit.top = head2.length;
   const body3 = view.kind === "file" ? fileRows(view, width, bodyHeight, isFocused) : view.kind === "diff" ? diffRows(view, width, bodyHeight, isFocused) : textRows(view, width, bodyHeight, isFocused);
-  return [...head2, ...body3, statusRow(view, width, isFocused)];
+  return [...head2, ...body3.map((row) => boxed(row, color)), statusRow(view, frameWidth, isFocused, color)];
 }
 function matchLayout(view, width) {
   if (view.isUnified === void 0 && isSplit(view) === prefersUnified(view, width)) applyLayout(view);
@@ -13504,16 +13696,16 @@ function scrollSideways(view, vim, width) {
   if (column >= view.left + width - SIDE_MARGIN) view.left = column - width + SIDE_MARGIN + 1;
   return view.left;
 }
-function titleRow(view, width, isFocused) {
-  const background = isFocused ? COLORS.focus : COLORS.border;
-  const text2 = isFocused ? "#ffffff" : COLORS.text;
+function titleRow(view, width, isFocused, color) {
   const vim = activeVim(view);
-  const position = `${vim.row + 1}:${vim.col + 1} `;
-  if (view.kind === "text") return twoEnds([[` ${clean(view.title)}`, text2]], [[position, text2]], width, background);
-  const name = clean(relativePath(app.cwd, view.path));
+  const nameColor2 = isFocused ? COLORS.bright : COLORS.muted;
+  const title = (text2) => [` ${clean(text2)} `, nameColor2, void 0, isFocused];
+  const position = [` ${vim.row + 1}:${vim.col + 1} `, COLORS.muted];
+  if (view.kind === "text") return edgeRow(TOP, [title(view.title)], [position], width, color);
+  const name = relativePath(app.cwd, view.path);
   if (view.kind === "file") {
-    const left = [[` ${name}`, text2], [isModified(view) ? " \u25CF" : "", "#ffffff"], [view.isConflicted ? "  changed on disk" : "", "#ffdfb6"]];
-    return twoEnds(left, [[` ${view.color.language ?? "text"}  ${position}`, text2]], width, background);
+    const left2 = [title(name), [isModified(view) ? "\u25CF " : "", COLORS.bright], [view.isConflicted ? "changed on disk " : "", COLORS.orange]];
+    return edgeRow(TOP, left2, [[` ${view.color.language ?? "text"}`, COLORS.muted], position], width, color);
   }
   const { added, removed } = countChanges(view.diff.hunks);
   const { source } = view;
@@ -13523,7 +13715,8 @@ function titleRow(view, width, isFocused) {
     const changes = allChanges();
     place = `${changes.findIndex((c) => c.path === source.change.path && c.section === source.change.section) + 1} of ${changes.length}`;
   }
-  return twoEnds([[source.type === "replay" ? " REPLAY  " : " ", text2], [name, text2], [`  ${view.label}`, isFocused ? "#cae8ff" : COLORS.muted]], [[` +${added} -${removed}  ${place} `, text2]], width, background);
+  const left = [[source.type === "replay" ? " Replay " : "", COLORS.link], title(name), [` ${view.label} `, COLORS.muted]];
+  return edgeRow(TOP, left, [[` +${added}`, COLORS.added], [` -${removed}`, COLORS.removed], [`  ${place} `, COLORS.muted]], width, color);
 }
 function timelineRow(view, width) {
   if (view.source.type !== "replay") return [];
@@ -13536,7 +13729,7 @@ function timelineRow(view, width) {
     return at === step ? [`[${at + 1}]`.padStart(5), COLORS.link] : [` ${at + 1} `.padStart(5), at < step ? COLORS.text : COLORS.lineNumber];
   });
   const kept = app.replay.turns.filter((t) => t.steps.length > 0).length;
-  return twoEnds(runs, [[app.replay.isPlaying ? " \u25B6 playing " : "", COLORS.added], [kept > 1 ? ` turn ${turn + 1} ` : "", COLORS.muted]], width, COLORS.bar);
+  return twoEnds(runs, [[app.replay.isPlaying ? " \u25B6 playing " : "", COLORS.added], [kept > 1 ? ` turn ${turn + 1} ` : "", COLORS.muted]], width, COLORS.background);
 }
 function fileRows(view, width, height, isFocused) {
   const { vim } = view;
@@ -13610,7 +13803,7 @@ function diffRows(view, width, height, isFocused) {
     const side = at === 0 ? "old" : "new";
     const meta = view.meta[row];
     const number2 = meta[side];
-    if (number2 === void 0) return fitRuns([["", COLORS.text]], size, row === vim.row && view.side === at ? COLORS.cursorRow : COLORS.fillerRow);
+    if (number2 === void 0) return fitRuns([["\u2571".repeat(size), COLORS.filler]], size, COLORS.background);
     const isChanged = meta.hunk !== void 0;
     return [...gutter(`${numberText(number2, digits)} `, isChanged ? side : void 0, row === vim.row), ...cell(view, side, row, size - digits - 3, left, view.vims[at], isFocused && view.side === at)];
   };
@@ -13668,7 +13861,7 @@ function changedPart(view, side, row) {
   return [{ start: start2, end: (side === "old" ? before : after).length - tail, background: CHANGED_TEXT[side] }].filter((m) => m.end > m.start);
 }
 function hiddenRow(count, width, isCursorRow) {
-  return fitRuns([[`   \u22EF ${count} unchanged ${count === 1 ? "line" : "lines"}`, COLORS.lineNumber]], width, isCursorRow ? COLORS.cursorRow : COLORS.bar);
+  return fitRuns([[`   \u22EF ${count} unchanged ${count === 1 ? "line" : "lines"}`, COLORS.lineNumber]], width, isCursorRow ? COLORS.cursorRow : COLORS.background);
 }
 function cursorAt(vim, row, isFocused) {
   const isElsewhere = vim.mode === "command" || vim.mode === "search";
@@ -13696,28 +13889,28 @@ function searchMarks(vim, row) {
   return marks;
 }
 var MODES = {
-  normal: "NORMAL",
-  insert: "INSERT",
-  visual: "VISUAL",
-  vline: "V-LINE",
-  vblock: "V-BLOCK",
-  command: "",
-  search: ""
+  normal: { name: "NORMAL", color: COLORS.link },
+  insert: { name: "INSERT", color: COLORS.added },
+  visual: { name: "VISUAL", color: COLORS.purple },
+  vline: { name: "V-LINE", color: COLORS.purple },
+  vblock: { name: "V-BLOCK", color: COLORS.purple },
+  command: { name: "", color: COLORS.text },
+  search: { name: "", color: COLORS.text }
 };
-function statusRow(view, width, isFocused) {
+function statusRow(view, width, isFocused, color) {
   const vim = activeVim(view);
-  const background = COLORS.bar;
-  if (isFocused && app.confirm) return fitRuns([[` ${app.confirm.question}`, COLORS.modified]], width, background);
-  if (isFocused && (vim.mode === "command" || vim.mode === "search")) {
-    return fitRuns([[` ${vim.mode === "command" ? ":" : "/"}${clean(vim.cmdline)}`, COLORS.text], [" ", COLORS.cursorText, COLORS.cursor]], width, background);
+  const line = (left2, right = []) => edgeRow(BOTTOM, left2, right, width, color);
+  if (!isFocused) return line([[" Spc Spc Spc  back to this view ", COLORS.muted]]);
+  if (app.confirm) return line([[` ${app.confirm.question} `, COLORS.modified]]);
+  if (vim.mode === "command" || vim.mode === "search") {
+    return line([[` ${vim.mode === "command" ? ":" : "/"}${clean(vim.cmdline)}`, COLORS.text], [" ", COLORS.cursorText, COLORS.cursor], [" ", COLORS.text]]);
   }
-  if (!isFocused) return fitRuns([[" Spc Spc Spc  back to this view", COLORS.muted]], width, background);
-  if (app.hasLeader) return fitRuns([[" Space ", "#ffffff", COLORS.focus], [`  ${leaderHints(view)}`, COLORS.text]], width, background);
+  if (app.hasLeader) return line([[" Space ", COLORS.link, void 0, true], [` ${leaderHints(view)} `, COLORS.text]]);
   const pending = app.prefix || vim.pendingKeys;
-  const left = [[` ${MODES[vim.mode]} `, "#ffffff", vim.mode === "insert" ? "#238636" : vim.isVisual ? "#8957e5" : COLORS.border]];
-  if (app.notice) left.push([`  ${clean(app.notice.text)}`, app.notice.isError ? COLORS.removed : COLORS.text]);
-  const selected = selectionSize(vim);
-  return twoEnds(left, [[pending ? ` ${pending} ` : "", COLORS.modified], [app.notice ? " " : ` ${selected}${hints(view, vim)} `, COLORS.muted]], width, background);
+  const mode = MODES[vim.mode];
+  const left = [[` ${mode.name} `, mode.color, void 0, true]];
+  if (app.notice) left.push([` ${clean(app.notice.text)} `, app.notice.isError ? COLORS.removed : COLORS.text]);
+  return line(left, [[pending ? ` ${pending} ` : "", COLORS.modified], [app.notice ? "" : ` ${selectionSize(vim)}${hints(view, vim)} `, COLORS.muted]]);
 }
 function selectionSize(vim) {
   if (!vim.isVisual) return "";
@@ -14038,13 +14231,13 @@ async function pointAtView($, { isDrag, x, y }) {
   await focusOn($, "view");
   const { view } = app;
   if (!view || y < viewHit.top) return;
-  const isRight = viewHit.split > 0 && x >= viewHit.split;
+  const isRight = viewHit.split > 0 && x > viewHit.split;
   if (view.kind === "diff" && !isDrag) switchSide(view, isRight ? 1 : 0);
   const vim = activeVim(view);
   if (y - viewHit.top >= vim.view.height) return;
   if (isDrag && !vim.isVisual && vim.mode === "normal") vim.feed("v");
   else if (!isDrag) vim.leaveVisual();
-  vim.moveTo({ row: vim.view.top + y - viewHit.top, col: view.left + x - (isRight ? viewHit.split : 0) - viewHit.gutter });
+  vim.moveTo({ row: vim.view.top + y - viewHit.top, col: view.left + x - 1 - (isRight ? viewHit.split : 0) - viewHit.gutter });
   touch();
 }
 async function pointAtSidebar($, { isDrag, x, y }) {
@@ -14062,7 +14255,8 @@ async function pointAtSidebar($, { isDrag, x, y }) {
   await focusOn($, action.type === "file" ? "files" : "scm");
   if (action.type === "button") return pressButton($, action.index);
   if (action.type === "file") {
-    app.tree.cursor = action.index;
+    ;
+    (app.tree.results ?? app.tree).cursor = action.index;
     filesKey($, "Enter");
   } else {
     app.scm.cursor = action.index;

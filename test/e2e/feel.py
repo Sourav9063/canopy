@@ -27,7 +27,7 @@ try:
     else:
         def click(x, y): t.send(f'\x1b[<0;{x+1};{y+1}M'); t.pump(.05); t.send(f'\x1b[<0;{x+1};{y+1}m'); t.pump(1)
         def find(s): return next((l.index(s), y) for y, l in enumerate(t.text().split('\n')) if s in l)
-        x, y = find('Hello'); click(x + 2, y); expect(t, 'click moves the cursor', ' 3:3 '); x, y = find('docs/'); click(x, y); expect(t, 'click opens a folder', 'my notes.md'); x, y = find('my notes.md'); click(x, y); expect(t, 'click opens a file', 'docs/my notes.md  ' if False else 'two')
+        keys(t, ' ', 'e', '\x1b'); t.pump(.5); x, y = find('Hello'); click(x + 2, y); expect(t, 'click moves the cursor', ' 3:3 '); x, y = find('docs/'); click(x, y); expect(t, 'click opens a folder', 'my notes.md'); x, y = find('my notes.md'); click(x, y); expect(t, 'click opens a file', 'docs/my notes.md  ' if False else 'two')
         x, y = find('⎇ main'); click(x, y); expect(t, 'click opens branches', 'feature/login'); keys(t, '\x1b'); t.pump(.5); x, y = find('Message'); click(x, y); keys(t, *'hey', gap=.1); expect(t, 'click into the message box', 'COMMIT MESSAGE'); show(t, 'mouse')
         keys(t, '\x1b', '\x1b'); t.pump(.4); keys(t, 'z'); t.pump(.4); print('PASS' if 'z' in prompt(t) else 'FAIL', 'keyboard back at the prompt', prompt(t))
 finally: t.close()

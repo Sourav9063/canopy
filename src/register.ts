@@ -369,13 +369,13 @@ async function pointAtView($: EngineInterface, { isDrag, x, y }: Point): Promise
   await focusOn($, 'view')
   const { view } = app
   if (!view || y < viewHit.top) return
-  const isRight = viewHit.split > 0 && x >= viewHit.split
+  const isRight = viewHit.split > 0 && x > viewHit.split
   if (view.kind === 'diff' && !isDrag) switchSide(view, isRight ? 1 : 0)
   const vim = activeVim(view)
   if (y - viewHit.top >= vim.view.height) return
   if (isDrag && !vim.isVisual && vim.mode === 'normal') vim.feed('v')
   else if (!isDrag) vim.leaveVisual()
-  vim.moveTo({ row: vim.view.top + y - viewHit.top, col: view.left + x - (isRight ? viewHit.split : 0) - viewHit.gutter })
+  vim.moveTo({ row: vim.view.top + y - viewHit.top, col: view.left + x - 1 - (isRight ? viewHit.split : 0) - viewHit.gutter })
   touch()
 }
 
@@ -394,7 +394,7 @@ async function pointAtSidebar($: EngineInterface, { isDrag, x, y }: Point): Prom
   await focusOn($, action.type === 'file' ? 'files' : 'scm')
   if (action.type === 'button') return pressButton($, action.index)
   if (action.type === 'file') {
-    app.tree.cursor = action.index
+    ;(app.tree.results ?? app.tree).cursor = action.index
     filesKey($, 'Enter')
   } else {
     app.scm.cursor = action.index

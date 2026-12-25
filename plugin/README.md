@@ -27,7 +27,8 @@ At the prompt, press `Space Space` and then:
 
 Inside Canopy, `Space` is the leader key. `Space ?` lists every key.
 
-- **Files:** `h j k l`, `/` to search, `n` and `p` for the next and previous match, `Enter` to open, `Shift+Enter` to add `@path` to your message.
+- **Files:** `h j k l`, `Enter` to open, `a` or `Shift+Enter` to add `@path` to your message, `m` to mark several first.
+- **Search:** `/`, type, `Enter`. Then `j` `k` move through the matches, `a` adds, `m` marks, `Enter` opens and `Esc` goes back.
 - **File:** Vim motions, operators, text objects and visual modes. `Shift+Enter` adds the selected lines. `Space w` saves, `Space Esc` closes.
 - **Source Control:** `Enter` for a side-by-side diff, `s` to stage, `c` to write a message, `gc` to commit, `gp` to push, `x` to discard and `u` to undo that.
 - **Diff:** `s` stages the change under the cursor or only the selected lines. `]c` and `]f` go to the next change and file.

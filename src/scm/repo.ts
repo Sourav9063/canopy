@@ -32,11 +32,14 @@ export async function refreshStatus($: EngineInterface): Promise<boolean> {
     scm.message.set('')
   }
   scm.letters = new Map()
-  scm.changedDirs = new Set()
+  scm.changedDirs = new Map()
   for (const change of scm.status.changes) {
     const path = joinPath(scm.root, change.path)
     scm.letters.set(path, change.letter)
-    for (let dir = dirName(path); dir.length > scm.root.length; dir = dirName(dir)) scm.changedDirs.add(dir)
+    for (let dir = dirName(path); dir.length > scm.root.length; dir = dirName(dir)) {
+      const isNew = change.letter === 'U' || change.letter === 'A'
+      scm.changedDirs.set(dir, isNew && scm.changedDirs.get(dir) !== 'M' ? 'U' : 'M')
+    }
   }
   const known = new Set(scm.status.changes.map(changeKey))
   scm.marks = new Set([...scm.marks].filter((key) => known.has(key)))

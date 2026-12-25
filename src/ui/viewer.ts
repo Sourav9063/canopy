@@ -37,10 +37,10 @@ export default function Viewer(props: FrameProps, surface: ClientSurface<State>)
     children: props.rows.map((row) => {
       const runs: RenderElement[] = []
       let at = 0
-      for (let n = 0; n < row.r.length; n += 3) {
+      for (let n = 0; n < row.r.length; n += 4) {
         const text = row.t.slice(at, at + row.r[n]!)
         at += row.r[n]!
-        runs.push(Text({ color: props.palette[row.r[n + 1]!]!, backgroundColor: props.palette[row.r[n + 2]!]!, children: [text] }))
+        runs.push(Text({ color: props.palette[row.r[n + 1]!]!, backgroundColor: props.palette[row.r[n + 2]!]!, ...(row.r[n + 3] === 1 ? { bold: true } : {}), children: [text] }))
       }
       return Text({ wrap: 'truncate-end', children: runs })
     }),

@@ -61,7 +61,7 @@ export type Chip =
   | { kind: 'text'; path: string; label: string; text: string }
 
 export type PickerItem = { label: string; detail: string; value: string; action: 'open' | 'switch' | 'track' | 'create' }
-export type Picker = { kind: 'files' | 'branches'; title: string; input: LineInput; items: PickerItem[]; cursor: number; top: number }
+export type Picker = { kind: 'files' | 'branches'; title: string; input: LineInput; items: PickerItem[]; cursor: number; top: number; /** The keys move through the results instead of typing. */ isListing: boolean; marks: Set<string> }
 
 export type Confirm = { question: string; onYes: () => void; onNo?: () => void }
 
@@ -113,9 +113,8 @@ export const app = {
     showsIgnored: true,
     index: [] as string[],
     search: undefined as LineInput | undefined,
-    query: '',
-    /** Folders open before the search began; matches on the way open others only for a moment. */
-    openBeforeSearch: new Set<string>(),
+    /** Matches of the last search, shown in place of the tree until Esc. */
+    results: undefined as { query: string; paths: string[]; cursor: number; top: number } | undefined,
   },
 
   scm: {
@@ -124,7 +123,8 @@ export const app = {
     status: undefined as RepoStatus | undefined,
     raw: '',
     letters: new Map<string, string>(),
-    changedDirs: new Set<string>(),
+    /** Folders holding changes: M when any file in them is modified, U when all are new. */
+    changedDirs: new Map<string, 'M' | 'U'>(),
     /** The first row is a section title, so start on the first file. */
     cursor: 1,
     top: 0,
@@ -165,7 +165,7 @@ export function activeVim(view: View): Vim {
 export function isTyping(): boolean {
   if (app.confirm) return false
   if (app.focus === 'commit') return app.scm.button === undefined
-  if (app.focus === 'picker') return true
+  if (app.focus === 'picker') return !app.picker?.isListing
   if (app.focus === 'files') return app.tree.search !== undefined
   if (app.focus === 'scm') return app.scm.search !== undefined
   return app.focus === 'view' && app.view !== undefined && activeVim(app.view).isTyping

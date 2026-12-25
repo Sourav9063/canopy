@@ -1,13 +1,13 @@
-/** GitHub Dark Default on black. The dark surfaces are neutral grays: tinted ones turn teal in 256-color terminals. */
+/** GitHub Dark Default on black. Highlighted rows are deep blue, never gray. */
 export const COLORS = {
-  background: '#000000', text: '#e6edf3', muted: '#8b949e', lineNumber: '#6e7681', border: '#303030',
+  background: '#000000', text: '#e6edf3', bright: '#ffffff', muted: '#8b949e', lineNumber: '#6e7681', border: '#30363d',
   focus: '#1f6feb', link: '#58a6ff', added: '#3fb950', removed: '#f85149', modified: '#d29922', purple: '#bc8cff', orange: '#ffa657',
-  cursorRow: '#1c1c1c', selection: '#1d4272', search: '#5c4813', addedRow: '#0d2818', removedRow: '#2d1115', fillerRow: '#0c0c0c',
-  cursor: '#e6edf3', cursorText: '#000000', bar: '#121212',
+  cursorRow: '#0e182b', selectedRow: '#1d3a63', selection: '#1d4272', search: '#5c4813', addedRow: '#0d2818', removedRow: '#2d1115', filler: '#21262d',
+  button: '#238636', buttonAlt: '#0f5323', cursor: '#e6edf3', cursorText: '#000000',
 } as const
 
-/** A piece of a line: text, color, and an optional background. */
-export type Run = readonly [text: string, color: string, background?: string]
+/** A piece of a line: text, color, and optionally a background and bold type. */
+export type Run = readonly [text: string, color: string, background?: string, isBold?: boolean]
 
 const TAB_WIDTH = 4
 
@@ -116,7 +116,7 @@ export function fitText(text: string, width: number): string {
   return out + ' '.repeat(width - used)
 }
 
-/** Rows as the drawing thread takes them: text once, colors as numbers into a palette. */
+/** Rows as the drawing thread takes them: text once, and per run its length, color, background and boldness. */
 export type PackedFrame = { palette: string[]; rows: { t: string; r: number[] }[] }
 
 export function packRows(rows: readonly (readonly Run[])[]): PackedFrame {
@@ -132,7 +132,7 @@ export function packRows(rows: readonly (readonly Run[])[]): PackedFrame {
     palette,
     rows: rows.map((runs) => ({
       t: runs.map((run) => run[0]).join(''),
-      r: runs.flatMap((run) => [run[0].length, slot(run[1]), slot(run[2] ?? COLORS.background)]),
+      r: runs.flatMap((run) => [run[0].length, slot(run[1]), slot(run[2] ?? COLORS.background), run[3] ? 1 : 0]),
     })),
   }
 }

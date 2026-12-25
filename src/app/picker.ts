@@ -41,7 +41,7 @@ export async function openBranches($: EngineInterface): Promise<void> {
 }
 
 function showPicker(kind: Picker['kind'], title: string): void {
-  app.picker = { kind, title, input: new LineInput(), items: [], cursor: 0, top: 0 }
+  app.picker = { kind, title, input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: new Set() }
   if (app.focus !== 'picker') app.pickerReturn = app.focus
   app.focus = 'picker'
   filterPicker()
@@ -83,7 +83,11 @@ export function acceptPicker($: EngineInterface): void {
   })
 }
 
-export function pickedPath(): string | undefined {
+/** The marked files, or the one under the cursor. */
+export function pickedPaths(): string[] {
   const { picker } = app
-  return picker?.kind === 'files' ? picker.items[picker.cursor]?.value : undefined
+  if (picker?.kind !== 'files') return []
+  const current = picker.items[picker.cursor]?.value
+  if (picker.marks.size > 0) return [...picker.marks]
+  return current === undefined ? [] : [current]
 }

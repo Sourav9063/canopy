@@ -1,6 +1,6 @@
 # Canopy: a Vim File Explorer and Editor Mod for Claude Code
 
-Status: Tasks 1-12 built on 2026-12-25 and passing in an emulated terminal; see [Verification results](#verification-results). Not yet tried in a real terminal, not independently reviewed, nothing committed or published.
+Status: Tasks 1-12 built on 2026-12-25 and passing in an emulated terminal; see [Verification results](#verification-results). The user is testing in the VS Code terminal. Restyled after the first round (no gray surfaces, VS Code borders and colors) and search results became a list with `j` `k` `a` `m`. Not independently reviewed or published.
 
 Next step: the user tests with `claude --plugin-dir ~/Documents/Personal/canopy/plugin` and reports what to fix. Then Task 13.
 
@@ -31,7 +31,7 @@ Requested:
 
 1. With the prompt focused, `Space Space e` focuses the tree, opening it first if needed. The two spaces do not remain in the draft, and the rest of the draft is unchanged.
 2. The tree docks on the right and shows nested folders with expand markers, indent guides, file icons and a highlighted cursor row.
-3. In the tree, `h j k l` navigate, `/` searches files, and `n` / `N` / `p` move between matches.
+3. In the tree, `h j k l` navigate, `/` searches files, and `n` / `N` / `p` move between matches. (Extended 2026-12-25 at the user's request: matches are a list where `j` / `k` move, `a` adds and `m` marks.)
 4. `Shift+Enter` on a tree file inserts `@<path>` at the prompt cursor and keeps the existing draft.
 5. `Enter` on a file opens it over the top 70% of the transcript area, in GitHub Dark Default colors on a `#000000` background, with syntax highlighting. (Background changed from the theme's `#0d1117` at the user's request, 2026-12-25.)
 6. The viewer supports Vim motions and `v`, `V` and `Ctrl+V` selection. `Shift+Enter` on a selection adds it to the message.

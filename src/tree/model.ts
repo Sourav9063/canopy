@@ -73,11 +73,8 @@ export async function reveal($: EngineInterface, path: string): Promise<void> {
   if (!isInside(app.cwd, path)) return
   const parents: string[] = []
   for (let dir = dirName(path); dir.length > app.cwd.length; dir = dirName(dir)) parents.unshift(dir)
-  const { open } = app.tree
   for (const dir of [app.cwd, ...parents]) if (!app.tree.entries.has(dir)) await loadDir($, dir)
-  // Typing on in a search starts over from another set of open folders
-  if (open !== app.tree.open) return
-  for (const dir of parents) open.add(dir)
+  for (const dir of parents) app.tree.open.add(dir)
   rebuildRows()
   const at = app.tree.rows.findIndex((row) => row.path === path)
   if (at >= 0) app.tree.cursor = at
@@ -124,20 +121,10 @@ async function walk($: EngineInterface): Promise<string[]> {
   return files.sort()
 }
 
-/** Files matching the tree search, in tree order; a match in the name beats one in a folder. */
-export function searchMatches(query: string): string[] {
+/** Lists the files matching a search; a match in the name beats one in a folder. */
+export function searchTree(query: string): void {
   const needle = query.toLowerCase()
-  if (needle === '') return []
   const inName = app.tree.index.filter((path) => baseName(path).toLowerCase().includes(needle))
-  return inName.length > 0 ? inName : app.tree.index.filter((path) => path.toLowerCase().includes(needle))
-}
-
-export async function goToMatch($: EngineInterface, direction: 1 | -1): Promise<void> {
-  const matches = searchMatches(app.tree.query)
-  if (matches.length === 0) throw new Error(app.tree.query === '' ? 'Search first with /' : `Not found: ${app.tree.query}`)
-  const row = app.tree.rows[app.tree.cursor]
-  const here = row ? matches.indexOf(relativePath(app.cwd, row.path)) : -1
-  const next = here < 0 ? (direction === 1 ? 0 : matches.length - 1) : (here + direction + matches.length) % matches.length
-  await reveal($, joinPath(app.cwd, matches[next]!))
-  app.notice = { text: `/${app.tree.query}  ${next + 1} of ${matches.length}`, isError: false }
+  const paths = inName.length > 0 ? inName : app.tree.index.filter((path) => path.toLowerCase().includes(needle))
+  app.tree.results = needle === '' ? undefined : { query, paths, cursor: 0, top: 0 }
 }

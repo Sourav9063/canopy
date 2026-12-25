@@ -1,10 +1,10 @@
 import { baseName, joinPath, relativePath } from '../io/paths.ts'
 import { commit, draftMessage, fetchRemote, pull, push } from '../scm/commands.ts'
 import { changeKey, changePath, discardFile, refreshStatus, stage, undoDiscard, unstage } from '../scm/repo.ts'
-import { allChanges, changesIn, scmRows, type ScmRow } from '../scm/rows.ts'
+import { allChanges, changesIn, scmRows, shownIn, type ScmRow } from '../scm/rows.ts'
 import type { Change } from '../scm/status.ts'
 import { latestTurn, openReplay, play, stepFile, stepReplay, stepTurn } from '../replay/player.ts'
-import { closeDir, goToMatch, loadDir, loadIndex, openDir, pollDirs, rebuildRows, reveal, searchMatches } from '../tree/model.ts'
+import { closeDir, loadDir, loadIndex, openDir, pollDirs, rebuildRows, reveal, searchTree } from '../tree/model.ts'
 import { alignSides, applyLayout, discardAtCursor, goToHunk, openChange, openNextChange, switchSide, toggleStaged } from '../view/diff.ts'
 import { leaveFile, openFile, overwriteFile, refreshMarks, reloadFile, saveFile } from '../view/file.ts'
 import { closeView, placeRow, showView } from '../view/open.ts'
@@ -15,7 +15,7 @@ import { attachChange, attachPaths, attachSelection } from './attach.ts'
 import { ask, say, start } from './feedback.ts'
 import { holdDraft } from './prompt-box.ts'
 import { HELP } from './help.ts'
-import { acceptPicker, closePicker, filterPicker, openBranches, openFinder, pickedPath } from './picker.ts'
+import { acceptPicker, closePicker, filterPicker, openBranches, openFinder, pickedPaths } from './picker.ts'
 import { activeVim, app, isTyping, touch, type DiffView, type EngineInterface, type FileView, type Focus, type View } from './state.ts'
 
 const PANE_ID = 'canopy'
@@ -40,6 +40,7 @@ export function handleKey($: EngineInterface, key: string): boolean {
   }
   if (app.focus === 'view' && app.view) return viewKey($, app.view, key)
   if (app.focus === 'commit') return buttonKey($, key)
+  if (app.focus === 'picker') return pickerListKey($, key)
   return app.focus === 'files' ? filesKey($, key) : scmKey($, key)
 }
 
@@ -81,7 +82,7 @@ export async function openSidebar($: EngineInterface): Promise<void> {
     app.sidebarSeat = 'band'
     return
   }
-  const opened = await $.ui.open({ id: PANE_ID, title: 'Canopy', columns: app.options.sidebarWidth, rows: 16 })
+  const opened = await $.ui.open({ id: PANE_ID, title: 'Canopy', columns: app.options.sidebarWidth, rows: 16, backgroundColor: 'transparent' })
   app.sidebarSeat = opened.isPlaced ? 'pane' : 'band'
 }
 
@@ -198,16 +199,10 @@ function activeInput(): LineInput | undefined {
 
 function afterTyping($: EngineInterface): void {
   if (app.focus === 'picker') filterPicker()
-  if (app.focus === 'files' && app.tree.search) {
-    app.tree.query = app.tree.search.text
-    const first = searchMatches(app.tree.query)[0]
-    app.tree.open = new Set(app.tree.openBeforeSearch)
-    if (first !== undefined) start($, reveal($, joinPath(app.cwd, first)))
-    else rebuildRows()
-  }
+  if (app.focus === 'files' && app.tree.search) searchTree(app.tree.search.text)
   if (app.focus === 'scm' && app.scm.search) {
     app.scm.query = app.scm.search.text
-    findChange(1, 0)
+    app.scm.cursor = firstChange()
   }
   if (app.focus === 'view' && app.view) afterVim(app.view)
 }
@@ -228,14 +223,40 @@ function typeKey($: EngineInterface, key: string): boolean {
       return true
   }
   const list = app.focus === 'files' ? app.tree : app.scm
-  if (key === 'Esc' || key === 'Enter') {
-    if (key === 'Esc') list.query = ''
+  if (key === 'Up' || key === 'Down' || key === 'S-Enter') return app.focus === 'files' ? filesKey($, key) : scmKey($, key)
+  if (key === 'Esc') {
+    clearSearch($)
+    return true
+  }
+  if (key === 'Enter' || key === 'Tab') {
+    // The matches stay listed, and letters are commands again
     list.search = undefined
     return true
   }
   if (!list.search?.feed(key)) return false
   afterTyping($)
   return true
+}
+
+function firstChange(): number {
+  return Math.max(0, scmRows().findIndex((row) => row.type === 'change'))
+}
+
+/** Ends a search; the tree opens at the match the cursor was on. */
+function clearSearch($: EngineInterface): void {
+  if (app.focus === 'scm') {
+    const row = scmRows()[app.scm.cursor]
+    app.scm.search = undefined
+    app.scm.query = ''
+    const at = scmRows().findIndex((r) => r.type === 'change' && row?.type === 'change' && changeKey(r.change) === changeKey(row.change))
+    app.scm.cursor = at < 0 ? firstChange() : at
+    return
+  }
+  const { results } = app.tree
+  app.tree.search = undefined
+  app.tree.results = undefined
+  const path = results?.paths[results.cursor]
+  if (path !== undefined) start($, reveal($, joinPath(app.cwd, path)))
 }
 
 function pickerKey($: EngineInterface, key: string): boolean {
@@ -245,17 +266,51 @@ function pickerKey($: EngineInterface, key: string): boolean {
   switch (key) {
     case 'Esc': closePicker(); return true
     case 'Enter': acceptPicker($); return true
-    case 'Down': case 'C-n': case 'Tab': picker.cursor = Math.min(last, picker.cursor + 1); return true
-    case 'Up': case 'C-p': case 'S-Tab': picker.cursor = Math.max(0, picker.cursor - 1); return true
-    case 'S-Enter': {
-      const path = pickedPath()
-      if (path !== undefined) attachPaths($, [path])
-      return true
-    }
+    case 'Tab': picker.isListing = true; return true
+    case 'Down': case 'C-n': picker.cursor = Math.min(last, picker.cursor + 1); return true
+    case 'Up': case 'C-p': picker.cursor = Math.max(0, picker.cursor - 1); return true
+    case 'S-Enter': addPicked($); return true
   }
   if (!picker.input.feed(key)) return false
   filterPicker()
   return true
+}
+
+function addPicked($: EngineInterface): void {
+  const paths = pickedPaths()
+  if (paths.length > 0) attachPaths($, paths)
+  app.picker?.marks.clear()
+}
+
+/** Keys in a picker's results after Tab: the same as in the other lists. */
+function pickerListKey($: EngineInterface, key: string): boolean {
+  const { picker } = app
+  if (!picker) return false
+  const moved = listMove(key, picker.cursor, picker.items.length, 15)
+  if (moved !== undefined) {
+    picker.cursor = moved
+    return true
+  }
+  app.prefix = ''
+  switch (key) {
+    case 'n': picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1); return true
+    case 'N': case 'p': picker.cursor = Math.max(0, picker.cursor - 1); return true
+    case 'a': case 'S-Enter': addPicked($); return true
+    case 'm': {
+      const item = picker.items[picker.cursor]
+      if (item && picker.kind === 'files') toggle(picker.marks, item.value)
+      picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1)
+      return true
+    }
+    case 'Enter': case 'l': case 'Right': acceptPicker($); return true
+    case 'Tab': case '/': case 'i': picker.isListing = false; return true
+    case 'Esc':
+      if (picker.marks.size > 0) picker.marks.clear()
+      else closePicker()
+      return true
+    case 'q': closePicker(); return true
+  }
+  return !key.includes('-')
 }
 
 // ---- lists ----
@@ -292,6 +347,7 @@ function takePrefix(): string {
 
 export function filesKey($: EngineInterface, key: string): boolean {
   const { tree } = app
+  if (tree.results) return resultsKey($, key)
   const moved = /[\][]$/.test(app.prefix) ? undefined : listMove(key, tree.cursor, tree.rows.length, 15)
   if (moved !== undefined) {
     tree.cursor = moved
@@ -331,11 +387,9 @@ export function filesKey($: EngineInterface, key: string): boolean {
       return true
     case '/':
       tree.search = new LineInput()
-      tree.openBeforeSearch = new Set(tree.open)
-      start($, loadIndex($))
+      // Letters typed before the file list arrived matched nothing yet
+      start($, loadIndex($).then(() => (tree.search ? searchTree(tree.search.text) : undefined)))
       return true
-    case 'n': start($, goToMatch($, 1)); return true
-    case 'N': case 'p': start($, goToMatch($, -1)); return true
     case 'H': tree.showsHidden = !tree.showsHidden; rebuildRows(); return true
     case 'I': tree.showsIgnored = !tree.showsIgnored; rebuildRows(); return true
     case 'W': tree.open.clear(); rebuildRows(); return true
@@ -348,6 +402,52 @@ export function filesKey($: EngineInterface, key: string): boolean {
     case 'Esc':
       if (tree.marks.size > 0) return tree.marks.clear(), true
       return toPrompt()
+    case 'q': return toPrompt()
+  }
+  return !key.includes('-')
+}
+
+/** Keys in the list of search matches. */
+function resultsKey($: EngineInterface, key: string): boolean {
+  const { tree } = app
+  const { results } = tree
+  if (!results) return false
+  const last = results.paths.length - 1
+  const moved = listMove(key, results.cursor, results.paths.length, 15)
+  if (moved !== undefined) {
+    results.cursor = moved
+    return true
+  }
+  app.prefix = ''
+  const name = results.paths[results.cursor]
+  const path = name === undefined ? undefined : joinPath(app.cwd, name)
+  switch (key) {
+    case 'n': results.cursor = results.cursor === last ? 0 : results.cursor + 1; return true
+    case 'N': case 'p': results.cursor = results.cursor === 0 ? Math.max(0, last) : results.cursor - 1; return true
+    case 'Enter': case 'l': case 'Right':
+      if (path !== undefined) leaveFile($, () => start($, openFile($, path)))
+      return true
+    case 'S-Enter': case 'a': {
+      const paths = tree.marks.size > 0 ? [...tree.marks].map((marked) => relativePath(app.cwd, marked) + (tree.entries.has(marked) ? '/' : '')) : name === undefined ? [] : [name]
+      if (paths.length > 0) attachPaths($, paths)
+      tree.marks.clear()
+      return true
+    }
+    case 'm':
+      if (path !== undefined) toggle(tree.marks, path)
+      results.cursor = Math.min(Math.max(0, last), results.cursor + 1)
+      return true
+    case 'y':
+      if (name !== undefined) start($, $.ui.copy({ text: name }).then(() => say($, 'Copied the path')))
+      return true
+    case '/': case 'i':
+      tree.search = new LineInput()
+      if (key === 'i') tree.search.set(results.query)
+      else tree.results = undefined
+      return true
+    case '?': runLeader($, '?'); return true
+    case 'Tab': app.focus = 'scm'; return true
+    case 'Esc': case 'h': case 'Left': case 'BS': clearSearch($); return true
     case 'q': return toPrompt()
   }
   return !key.includes('-')
@@ -377,7 +477,7 @@ export async function refreshAll($: EngineInterface): Promise<void> {
 function selectedChanges(row: ScmRow | undefined): Change[] {
   if (app.scm.marks.size > 0) return allChanges().filter((c) => app.scm.marks.has(changeKey(c)))
   if (!row) return []
-  return row.type === 'section' ? changesIn(row.section) : [row.change]
+  return row.type === 'section' ? shownIn(row.section) : [row.change]
 }
 
 export function scmKey($: EngineInterface, key: string): boolean {
@@ -408,8 +508,8 @@ export function scmKey($: EngineInterface, key: string): boolean {
       if (row?.type === 'change') leaveFile($, () => start($, openFile($, changePath(row.change))))
       return true
     case 's': start($, stageSelected($, row)); return true
-    case 'S': start($, stage($, [...changesIn('changes'), ...changesIn('conflicts')]).then(() => refreshStatus($))); return true
-    case 'U': start($, unstage($, changesIn('staged')).then(() => refreshStatus($))); return true
+    case 'S': start($, stage($, [...shownIn('changes'), ...shownIn('conflicts')]).then(() => refreshStatus($))); return true
+    case 'U': start($, unstage($, shownIn('staged')).then(() => refreshStatus($))); return true
     case 'x': askDiscard($, row); return true
     case 'u': start($, undoDiscard($).then((path) => refreshStatus($).then(() => say($, `Restored ${baseName(path)}`)))); return true
     case 'm':
@@ -418,13 +518,18 @@ export function scmKey($: EngineInterface, key: string): boolean {
       return true
     case 'S-Enter': case 'a': addChanges($, row); return true
     case 'c': case 'i':
+      // A commit takes every staged file, so none may stay hidden by a search
+      if (scm.query !== '') clearSearch($)
       app.focus = 'commit'
       scm.button = undefined
       return true
     case 'b': start($, openBranches($)); return true
-    case '/': scm.search = new LineInput(); return true
-    case 'n': findChange(1); return true
-    case 'N': case 'p': findChange(-1); return true
+    case '/':
+      scm.search = new LineInput()
+      scm.query = ''
+      return true
+    case 'n': scm.cursor = Math.min(rows.length - 1, scm.cursor + 1); return true
+    case 'N': case 'p': scm.cursor = Math.max(0, scm.cursor - 1); return true
     case '}': case '{': {
       const heads = rows.flatMap((r, at) => (r.type === 'section' ? [at] : []))
       scm.cursor = (key === '}' ? heads.find((at) => at > scm.cursor) : heads.findLast((at) => at < scm.cursor)) ?? scm.cursor
@@ -435,6 +540,7 @@ export function scmKey($: EngineInterface, key: string): boolean {
     case 'Tab': app.focus = 'files'; return true
     case 'Esc':
       if (scm.marks.size > 0) return scm.marks.clear(), true
+      if (scm.query !== '') return clearSearch($), true
       return toPrompt()
     case 'q': return toPrompt()
   }
@@ -475,20 +581,6 @@ function addChanges($: EngineInterface, row: ScmRow | undefined): void {
   if (present.length > 0) attachPaths($, [...new Set(present.map((c) => relativePath(app.cwd, changePath(c))))])
   for (const change of changes) if (change.letter === 'D') start($, attachChange($, change))
   app.scm.marks.clear()
-}
-
-function findChange(direction: 1 | -1, offset = 1): void {
-  const rows = scmRows()
-  const needle = app.scm.query.toLowerCase()
-  if (needle === '') return
-  for (let n = offset; n <= rows.length; n++) {
-    const at = (((app.scm.cursor + direction * n) % rows.length) + rows.length) % rows.length
-    const row = rows[at]
-    if (row?.type === 'change' && row.change.path.toLowerCase().includes(needle)) {
-      app.scm.cursor = at
-      return
-    }
-  }
 }
 
 function buttonKey($: EngineInterface, key: string): boolean {

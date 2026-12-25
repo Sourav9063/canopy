@@ -6,7 +6,7 @@ import { relativePath } from '../io/paths.ts'
 import { allChanges } from '../scm/rows.ts'
 import { countChanges } from '../scm/diff.ts'
 import { applyLayout, isSplit, prefersUnified } from '../view/diff.ts'
-import { fitRuns, twoEnds } from './bars.ts'
+import { BOTTOM, boxed, edgeRow, fitRuns, TOP, twoEnds } from './bars.ts'
 import { cellWidth, clean, COLORS, paintLine, type LinePaint, type Run } from './paint.ts'
 
 type Mark = NonNullable<LinePaint['marks']>[number]
@@ -20,16 +20,19 @@ export const viewHit = { top: 1, gutter: 0, split: 0 }
 
 export function viewRows(view: View, width: number, height: number): Run[][] {
   const isFocused = app.focus === 'view'
+  const frameWidth = width
+  const color = isFocused ? COLORS.focus : COLORS.border
+  width -= 2
   if (view.kind === 'diff') matchLayout(view, width)
   const isReplay = view.kind === 'diff' && view.source.type === 'replay'
-  const head = [titleRow(view, width, isFocused), ...(isReplay ? [timelineRow(view, width)] : [])]
+  const head = [titleRow(view, frameWidth, isFocused, color), ...(isReplay ? [boxed(timelineRow(view, width), color)] : [])]
   const bodyHeight = Math.max(1, height - head.length - 1)
   const vim = activeVim(view)
   vim.view.height = bodyHeight
   keepCursorVisible(vim, bodyHeight)
   viewHit.top = head.length
   const body = view.kind === 'file' ? fileRows(view, width, bodyHeight, isFocused) : view.kind === 'diff' ? diffRows(view, width, bodyHeight, isFocused) : textRows(view, width, bodyHeight, isFocused)
-  return [...head, ...body, statusRow(view, width, isFocused)]
+  return [...head, ...body.map((row) => boxed(row, color)), statusRow(view, frameWidth, isFocused, color)]
 }
 
 /** Side by side needs room, so a narrower window lays the diff out again. */
@@ -57,16 +60,16 @@ function scrollSideways(view: View, vim: Vim, width: number): number {
   return view.left
 }
 
-function titleRow(view: View, width: number, isFocused: boolean): Run[] {
-  const background = isFocused ? COLORS.focus : COLORS.border
-  const text = isFocused ? '#ffffff' : COLORS.text
+function titleRow(view: View, width: number, isFocused: boolean, color: string): Run[] {
   const vim = activeVim(view)
-  const position = `${vim.row + 1}:${vim.col + 1} `
-  if (view.kind === 'text') return twoEnds([[` ${clean(view.title)}`, text]], [[position, text]], width, background)
-  const name = clean(relativePath(app.cwd, view.path))
+  const nameColor = isFocused ? COLORS.bright : COLORS.muted
+  const title = (text: string): Run => [` ${clean(text)} `, nameColor, undefined, isFocused]
+  const position: Run = [` ${vim.row + 1}:${vim.col + 1} `, COLORS.muted]
+  if (view.kind === 'text') return edgeRow(TOP, [title(view.title)], [position], width, color)
+  const name = relativePath(app.cwd, view.path)
   if (view.kind === 'file') {
-    const left: Run[] = [[` ${name}`, text], [isModified(view) ? ' ●' : '', '#ffffff'], [view.isConflicted ? '  changed on disk' : '', '#ffdfb6']]
-    return twoEnds(left, [[` ${view.color.language ?? 'text'}  ${position}`, text]], width, background)
+    const left: Run[] = [title(name), [isModified(view) ? '● ' : '', COLORS.bright], [view.isConflicted ? 'changed on disk ' : '', COLORS.orange]]
+    return edgeRow(TOP, left, [[` ${view.color.language ?? 'text'}`, COLORS.muted], position], width, color)
   }
   const { added, removed } = countChanges(view.diff.hunks)
   const { source } = view
@@ -76,7 +79,8 @@ function titleRow(view: View, width: number, isFocused: boolean): Run[] {
     const changes = allChanges()
     place = `${changes.findIndex((c) => c.path === source.change.path && c.section === source.change.section) + 1} of ${changes.length}`
   }
-  return twoEnds([[source.type === 'replay' ? ' REPLAY  ' : ' ', text], [name, text], [`  ${view.label}`, isFocused ? '#cae8ff' : COLORS.muted]], [[` +${added} -${removed}  ${place} `, text]], width, background)
+  const left: Run[] = [[source.type === 'replay' ? ' Replay ' : '', COLORS.link], title(name), [` ${view.label} `, COLORS.muted]]
+  return edgeRow(TOP, left, [[` +${added}`, COLORS.added], [` -${removed}`, COLORS.removed], [`  ${place} `, COLORS.muted]], width, color)
 }
 
 /** The steps of a replayed turn, with the current one marked. */
@@ -91,7 +95,7 @@ function timelineRow(view: DiffView, width: number): Run[] {
     return at === step ? [`[${at + 1}]`.padStart(5), COLORS.link] : [` ${at + 1} `.padStart(5), at < step ? COLORS.text : COLORS.lineNumber]
   })
   const kept = app.replay.turns.filter((t) => t.steps.length > 0).length
-  return twoEnds(runs, [[app.replay.isPlaying ? ' ▶ playing ' : '', COLORS.added], [kept > 1 ? ` turn ${turn + 1} ` : '', COLORS.muted]], width, COLORS.bar)
+  return twoEnds(runs, [[app.replay.isPlaying ? ' ▶ playing ' : '', COLORS.added], [kept > 1 ? ` turn ${turn + 1} ` : '', COLORS.muted]], width, COLORS.background)
 }
 
 // ---- bodies ----
@@ -172,7 +176,7 @@ function diffRows(view: DiffView, width: number, height: number, isFocused: bool
     const side = at === 0 ? 'old' : 'new'
     const meta = view.meta[row]!
     const number = meta[side]
-    if (number === undefined) return fitRuns([['', COLORS.text]], size, row === vim.row && view.side === at ? COLORS.cursorRow : COLORS.fillerRow)
+    if (number === undefined) return fitRuns([['╱'.repeat(size), COLORS.filler]], size, COLORS.background)
     const isChanged = meta.hunk !== undefined
     return [...gutter(`${numberText(number, digits)} `, isChanged ? side : undefined, row === vim.row), ...cell(view, side, row, size - digits - 3, left, view.vims[at]!, isFocused && view.side === at)]
   }
@@ -232,7 +236,7 @@ function changedPart(view: DiffView, side: 'old' | 'new', row: number): Mark[] {
 }
 
 function hiddenRow(count: number, width: number, isCursorRow: boolean): Run[] {
-  return fitRuns([[`   ⋯ ${count} unchanged ${count === 1 ? 'line' : 'lines'}`, COLORS.lineNumber]], width, isCursorRow ? COLORS.cursorRow : COLORS.bar)
+  return fitRuns([[`   ⋯ ${count} unchanged ${count === 1 ? 'line' : 'lines'}`, COLORS.lineNumber]], width, isCursorRow ? COLORS.cursorRow : COLORS.background)
 }
 
 // ---- cursor, selection, search ----
@@ -267,24 +271,26 @@ function searchMarks(vim: Vim, row: number): Mark[] {
 
 // ---- status row ----
 
-const MODES: Record<Vim['mode'], string> = {
-  normal: 'NORMAL', insert: 'INSERT', visual: 'VISUAL', vline: 'V-LINE', vblock: 'V-BLOCK', command: '', search: '',
+const MODES: Record<Vim['mode'], { name: string; color: string }> = {
+  normal: { name: 'NORMAL', color: COLORS.link }, insert: { name: 'INSERT', color: COLORS.added },
+  visual: { name: 'VISUAL', color: COLORS.purple }, vline: { name: 'V-LINE', color: COLORS.purple }, vblock: { name: 'V-BLOCK', color: COLORS.purple },
+  command: { name: '', color: COLORS.text }, search: { name: '', color: COLORS.text },
 }
 
-function statusRow(view: View, width: number, isFocused: boolean): Run[] {
+function statusRow(view: View, width: number, isFocused: boolean, color: string): Run[] {
   const vim = activeVim(view)
-  const background = COLORS.bar
-  if (isFocused && app.confirm) return fitRuns([[` ${app.confirm.question}`, COLORS.modified]], width, background)
-  if (isFocused && (vim.mode === 'command' || vim.mode === 'search')) {
-    return fitRuns([[` ${vim.mode === 'command' ? ':' : '/'}${clean(vim.cmdline)}`, COLORS.text], [' ', COLORS.cursorText, COLORS.cursor]], width, background)
+  const line = (left: readonly Run[], right: readonly Run[] = []) => edgeRow(BOTTOM, left, right, width, color)
+  if (!isFocused) return line([[' Spc Spc Spc  back to this view ', COLORS.muted]])
+  if (app.confirm) return line([[` ${app.confirm.question} `, COLORS.modified]])
+  if (vim.mode === 'command' || vim.mode === 'search') {
+    return line([[` ${vim.mode === 'command' ? ':' : '/'}${clean(vim.cmdline)}`, COLORS.text], [' ', COLORS.cursorText, COLORS.cursor], [' ', COLORS.text]])
   }
-  if (!isFocused) return fitRuns([[' Spc Spc Spc  back to this view', COLORS.muted]], width, background)
-  if (app.hasLeader) return fitRuns([[' Space ', '#ffffff', COLORS.focus], [`  ${leaderHints(view)}`, COLORS.text]], width, background)
+  if (app.hasLeader) return line([[' Space ', COLORS.link, undefined, true], [` ${leaderHints(view)} `, COLORS.text]])
   const pending = app.prefix || vim.pendingKeys
-  const left: Run[] = [[` ${MODES[vim.mode]} `, '#ffffff', vim.mode === 'insert' ? '#238636' : vim.isVisual ? '#8957e5' : COLORS.border]]
-  if (app.notice) left.push([`  ${clean(app.notice.text)}`, app.notice.isError ? COLORS.removed : COLORS.text])
-  const selected = selectionSize(vim)
-  return twoEnds(left, [[pending ? ` ${pending} ` : '', COLORS.modified], [app.notice ? ' ' : ` ${selected}${hints(view, vim)} `, COLORS.muted]], width, background)
+  const mode = MODES[vim.mode]
+  const left: Run[] = [[` ${mode.name} `, mode.color, undefined, true]]
+  if (app.notice) left.push([` ${clean(app.notice.text)} `, app.notice.isError ? COLORS.removed : COLORS.text])
+  return line(left, [[pending ? ` ${pending} ` : '', COLORS.modified], [app.notice ? '' : ` ${selectionSize(vim)}${hints(view, vim)} `, COLORS.muted]])
 }
 
 function selectionSize(vim: Vim): string {

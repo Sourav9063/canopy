@@ -12,12 +12,18 @@ export function changesIn(section: Section): Change[] {
   return changes.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
 }
 
+/** Changes of a section that the list shows: all, or the ones matching its search. */
+export function shownIn(section: Section): Change[] {
+  const needle = app.scm.query.toLowerCase()
+  return changesIn(section).filter((change) => change.path.toLowerCase().includes(needle))
+}
+
 export function scmRows(): ScmRow[] {
   return SECTIONS.flatMap(({ id }) => {
-    const changes = changesIn(id)
+    const changes = shownIn(id)
     if (changes.length === 0) return []
     const header: ScmRow = { type: 'section', section: id, count: changes.length }
-    return [header, ...(app.scm.collapsed.has(id) ? [] : changes.map((change): ScmRow => ({ type: 'change', change })))]
+    return [header, ...(app.scm.collapsed.has(id) && app.scm.query === '' ? [] : changes.map((change): ScmRow => ({ type: 'change', change })))]
   })
 }
 

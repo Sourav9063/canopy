@@ -1,0 +1,8 @@
+{
+  "name": "canopy",
+  "description": "Canopy: files, a Vim-style editor, Source Control and edit replay inside Claude Code",
+  "owner": { "name": "Sourav Ahmed" },
+  "plugins": [
+    { "name": "canopy", "source": "./plugin", "description": "A file tree, Vim-style editor, Source Control panel and edit replay beside your conversation." }
+  ]
+}
