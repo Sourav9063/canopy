@@ -30,11 +30,18 @@ Tested on macOS. Linux, Windows and tmux are not tested yet.
 
 ### Install
 
-Canopy is not in a public marketplace yet. This repository works as its own marketplace, so install it from your copy:
+[This repository](https://github.com/Sourav9063/canopy) is its own plugin marketplace. In your terminal:
 
 ```sh
-claude plugin marketplace add /path/to/canopy
+claude plugin marketplace add Sourav9063/canopy
 claude plugin install canopy@canopy
+```
+
+Or inside Claude Code:
+
+```text
+/plugin marketplace add Sourav9063/canopy
+/plugin install canopy@canopy
 ```
 
 Restart Claude Code. No build step is needed: the built files are included.
@@ -42,7 +49,8 @@ Restart Claude Code. No build step is needed: the built files are included.
 ### Try it without installing
 
 ```sh
-claude --plugin-dir /path/to/canopy/plugin
+git clone https://github.com/Sourav9063/canopy.git
+claude --plugin-dir ./canopy/plugin
 ```
 
 This loads Canopy for one session only.
@@ -53,7 +61,7 @@ In the VS Code terminal, run `/terminal-setup` in Claude Code once so that `Shif
 
 ### Update and remove
 
-After you pull a new version:
+To get the latest version:
 
 ```sh
 claude plugin marketplace update canopy
@@ -282,7 +290,7 @@ While you type in a commit message or a search, press `Space` twice and then the
 
 ## Options
 
-Set them in `/plugin`, or with `claude plugin configure canopy@canopy`.
+In Claude Code, run `/plugin configure canopy@canopy`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -315,9 +323,13 @@ Set them in `/plugin`, or with `claude plugin configure canopy@canopy`.
 | The sidebar shows above the prompt | The terminal is narrower than 110 columns. Widen it. |
 | Colors look rough | The terminal shows 256 colors. Use one with true color. |
 
+Something else? [Open an issue](https://github.com/Sourav9063/canopy/issues) with your Claude Code version, terminal and system.
+
 ## Development
 
 ```sh
+git clone https://github.com/Sourav9063/canopy.git
+cd canopy
 npm install
 npm run build     # writes plugin/hooks
 npm run check     # types

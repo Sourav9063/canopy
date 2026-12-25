@@ -2,6 +2,17 @@
 
 Browse, edit, diff and commit files beside your Claude Code conversation, with Vim keys. Point at code and it lands in your message. Change code and Claude is told about it.
 
+See the [full guide with pictures](https://github.com/Sourav9063/canopy#readme).
+
+## Install
+
+```sh
+claude plugin marketplace add Sourav9063/canopy
+claude plugin install canopy@canopy
+```
+
+Then restart Claude Code.
+
 ## Start
 
 1. Canopy needs the fullscreen interface: run `/tui fullscreen`.
@@ -33,7 +44,7 @@ Inside Canopy, `Space` is the leader key; in a commit message or a search, press
 - **File:** Vim motions, operators, text objects and visual modes. `Shift+Enter` adds the selected lines. `Space w` saves, `Space Esc` closes.
 - **Source Control:** `Enter` for a side-by-side diff, `s` to stage, `c` to write a message, `gc` to commit, `gp` to push, `x` to discard and `u` to undo that.
 - **Diff:** `s` stages the change under the cursor or only the selected lines. `n` and `N` go to the next and previous change, `]f` to the next file.
-- **Replay:** `n` and `p` step through Claude's edits.
+- **Replay:** `n` goes to Claude's next edit, `p` or `N` to the previous one.
 
 ## What Claude receives
 
@@ -61,6 +72,10 @@ Files covered by your `Read` deny rules and `.env` files are never attached. Can
 ## Options
 
 `viewer_height` (percent, default 70), `sidebar_width` (columns, default 38), `attach_edits` (default on).
+
+## Help
+
+Report a problem in the [issues](https://github.com/Sourav9063/canopy/issues).
 
 ## License
 

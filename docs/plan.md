@@ -1,8 +1,8 @@
 # Canopy: a Vim File Explorer and Editor Mod for Claude Code
 
-Status: Tasks 1-12 built on 2026-12-25 and passing in an emulated terminal; see [Verification results](#verification-results). The user is testing in the VS Code terminal. Restyled after the first round (no gray surfaces, VS Code borders and colors) and search results became a list with `j` `k` `a` `m`. Not independently reviewed or published.
+Status: Tasks 1-12 built on 2026-12-25 and passing in an emulated terminal; see [Verification results](#verification-results). The user is testing in the VS Code terminal. Restyled after the first round (no gray surfaces, VS Code borders and colors) and search results became a list with `j` `k` `a` `m`. Public since 2026-12-25 at [Sourav9063/canopy](https://github.com/Sourav9063/canopy), which is also its marketplace; installing from there was tested. Not independently reviewed, and not submitted to Anthropic's directory.
 
-Next step: the user tests with `claude --plugin-dir ~/Documents/Personal/canopy/plugin` and reports what to fix. Then Task 13.
+Next step: the user tests with `claude --plugin-dir ./plugin` and reports what to fix. Then Task 13.
 
 `canopy` is a working name. A published plugin name is permanent, so Q1 must close before Task 13.
 
@@ -141,7 +141,7 @@ What building it taught:
 - **D5. Highlighting uses Shiki** with its JavaScript regex engine and `github-dark-default` theme, bundled with a chosen set of precompiled grammars, each warmed up in slices before first use. Visible lines go first; other lines follow in slices. Plain text shows until colors are ready.
 - **D6. References are visible; edits are context.** Files and line selections become `@path#L11-12` in the draft. Saved edits become a unified diff in `prompt.submit` `context`, shown as a removable chip above the prompt.
 - **D7. Only edits saved in the viewer count as user edits.** Changes by Claude, git or another editor reload the buffer and are never reported as the user's.
-- **D8. Implemented as strict TypeScript, built with esbuild, in its own repository**, `~/Documents/Personal/canopy` (confirmed 2026-12-25).
+- **D8. Implemented as strict TypeScript, built with esbuild, in its own repository**, [Sourav9063/canopy](https://github.com/Sourav9063/canopy) (confirmed 2026-12-25).
 - **D9. Minimum Claude Code version is 2.1.333**, where `ui.key` arrived. Raise it if the spike finds a later dependency.
 - **D10. Replay reuses the viewer.** It is a read-only mode of the same transcript row, with the same highlighting, colors and scrolling, not a second pane. See [Replay](#replay).
 

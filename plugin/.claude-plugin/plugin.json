@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "A file tree, Vim-style editor, Source Control panel and edit replay beside your conversation. Point at code or change it, and Claude knows.",
   "author": { "name": "Sourav Ahmed" },
+  "homepage": "https://github.com/Sourav9063/canopy#readme",
+  "repository": "https://github.com/Sourav9063/canopy",
   "license": "MIT",
   "keywords": ["files", "editor", "vim", "git", "diff"],
   "userConfig": {
