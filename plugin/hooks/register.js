@@ -11468,8 +11468,6 @@ var COLORS = {
   addedRow: "#0d2818",
   removedRow: "#2d1115",
   filler: "#21262d",
-  button: "#238636",
-  buttonAlt: "#0f5323",
   cursor: "#e6edf3",
   cursorText: "#000000"
 };
@@ -12333,7 +12331,7 @@ File
 
 Source Control
   Enter  diff        o  open file        s  stage or unstage
-  S / U  stage or unstage all            x  discard, u brings it back
+  S / U or + / -  stage, unstage all     x  discard, u brings it back
   c  write the commit message            gc commit
   b  branches        gp push   gl pull   gf fetch
   Space g  let Claude draft the message
@@ -13011,9 +13009,11 @@ function scmKey($, key2) {
       start($, stageSelected($, row));
       return true;
     case "S":
+    case "+":
       start($, stage($, [...shownIn("changes"), ...shownIn("conflicts")]).then(() => refreshStatus($)));
       return true;
     case "U":
+    case "-":
       start($, unstage($, shownIn("staged")).then(() => refreshStatus($)));
       return true;
     case "x":
@@ -13136,6 +13136,10 @@ function buttonKey($, key2) {
       return true;
   }
   return !key2.includes("-");
+}
+function moveSection($, section) {
+  const changes = shownIn(section);
+  start($, (section === "staged" ? unstage($, changes) : stage($, changes)).then(() => refreshStatus($)));
 }
 function pressButton($, button) {
   if (button === 2) start($, openBranches($));
@@ -13398,11 +13402,32 @@ function boxed(row, color) {
 
 // src/ui/sidebar-frame.ts
 var sidebarZones = [];
-var MIN_ROWS_FOR_BOTH = 22;
-var MIN_SCM_ROWS = 9;
+var MIN_ROWS_FOR_BOTH = 24;
+var MIN_SCM_ROWS = 11;
 var MAX_MESSAGE_ROWS = 5;
 var LETTER_COLORS = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, "!": COLORS.removed };
 var lastSection = "files";
+var outerRows = { top: [], bottom: [] };
+var CLOSE_MARK_COLUMNS = 3;
+function dockedRows(width, height) {
+  const indent = [" ", COLORS.text];
+  const rows = sidebarRows(width - 1, height + 2);
+  const top = rows.shift() ?? [];
+  for (const zone of sidebarZones) {
+    zone.y -= 1;
+    zone.from += 1;
+    zone.to += 1;
+  }
+  outerRows.top = [indent, ...beforeCloseMark(top)];
+  outerRows.bottom = [indent, ...rows.pop() ?? []];
+  return rows.map((row) => [indent, ...row]);
+}
+function beforeCloseMark(row) {
+  const [corner, ...rest] = row.slice(0, -1);
+  if (!corner) return [];
+  const spare = CLOSE_MARK_COLUMNS - 2;
+  return [corner, ...rest.map((run) => /^─{2,}$/.test(run[0]) ? [run[0].slice(spare), run[1]] : run)];
+}
 function sidebarRows(width, height) {
   sidebarZones.length = 0;
   const { focus } = app;
@@ -13415,7 +13440,7 @@ function sidebarRows(width, height) {
     if (lastSection === "scm") addScm(rows, width, room);
     else addTop(rows, width, room);
   } else {
-    const wanted = 4 + messageRows(width - 2).length + scmRows().length;
+    const wanted = 6 + messageRows(width - 2).length + scmRows().length;
     const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === "scm" ? 0.6 : 0.45))));
     addTop(rows, width, room - scmHeight);
     addScm(rows, width, scmHeight);
@@ -13436,7 +13461,8 @@ function addSection(rows, width, height, section, addBody) {
   addBody(body3, width - 2, height - 2);
   for (const zone of sidebarZones.slice(zonesBefore)) {
     zone.y += start2 + 1;
-    zone.to += 2;
+    if (zone.from > 0) zone.from += 1;
+    zone.to += zone.to === width - 2 ? 2 : 1;
   }
   if (focus) sidebarZones.push({ y: start2, from: 0, to: width, action: { type: "focus", focus } });
   rows.push(edgeRow(TOP, [heading], detail, width, color));
@@ -13457,8 +13483,9 @@ function addList(rows, items, top, height, width, type, draw) {
     const item = items[index];
     if (item === void 0) rows.push(fitRuns([], width, COLORS.background));
     else {
+      const row = draw(item, index, rows.length);
       sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type, index } });
-      rows.push(draw(item, index));
+      rows.push(row);
     }
   }
 }
@@ -13558,7 +13585,7 @@ function addCommit(rows, width) {
   const isFocused = app.focus === "commit";
   const color = isFocused ? COLORS.focus : COLORS.border;
   const title = " Source Control ";
-  const branch = branchRun(width - 5 - widthOf(title));
+  const branch = branchRun(width - 4 - widthOf(title));
   sidebarZones.push({ y: rows.length, from: width - 2 - widthOf(branch[0]), to: width, action: { type: "button", index: 2 } });
   sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "commit" } });
   rows.push(edgeRow(TOP, [[title, isFocused ? COLORS.bright : COLORS.muted, void 0, isFocused]], [branch], width, color));
@@ -13566,7 +13593,10 @@ function addCommit(rows, width) {
     sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "commit" } });
     rows.push(boxed(row, color));
   }
-  rows.push(edgeRow(BOTTOM, buttonRuns(width, rows.length, color), [], width, color));
+  const buttons = commitButtons(width, rows.length, color);
+  rows.push(boxed(fitRuns([[" ", COLORS.text], ...buttons.top], width - 2, COLORS.background), color));
+  rows.push(boxed(fitRuns([[" ", COLORS.text], ...buttons.middle], width - 2, COLORS.background), color));
+  rows.push(edgeRow(BOTTOM, buttons.bottom, [], width, color));
 }
 function branchRun(room) {
   const { status, button } = app.scm;
@@ -13577,20 +13607,30 @@ function branchRun(room) {
   const shown = widthOf(name) > free ? `${name.slice(0, free - 1)}\u2026` : name;
   return [before + shown + after, isFocused ? COLORS.bright : COLORS.link, isFocused ? COLORS.focus : void 0];
 }
-function buttonRuns(width, y, lineColor) {
-  const commit2 = " \u2713 Commit ";
-  const push2 = " Commit + Push ";
-  const isTight = widthOf(commit2 + push2) + 5 > width;
-  const runs = [];
+function commitButtons(width, y, lineColor) {
+  const isTight = width < 35;
+  const top = [];
+  const middle = [];
+  const bottom = [];
   let x = 2;
-  for (const [index, label] of [commit2, isTight ? " + Push " : push2].entries()) {
+  for (const [index, label] of [" \u2713 Commit ", isTight ? " +Push " : " Commit + Push "].entries()) {
     const isFocused = app.focus === "commit" && app.scm.button === index;
-    if (index > 0) runs.push(["\u2500", lineColor]);
-    sidebarZones.push({ y, from: x, to: x + widthOf(label), action: { type: "button", index } });
-    runs.push([label, COLORS.bright, isFocused ? COLORS.focus : index === 0 ? COLORS.button : COLORS.buttonAlt, true]);
-    x += widthOf(label) + 1;
+    const color = isFocused ? COLORS.link : COLORS.added;
+    const size = widthOf(label);
+    const line = "\u2500".repeat(size);
+    if (index > 0 && !isTight) {
+      top.push([" ", COLORS.text]);
+      middle.push([" ", COLORS.text]);
+      bottom.push(["\u2500", lineColor]);
+      x += 1;
+    }
+    for (const row of [y, y + 1, y + 2]) sidebarZones.push({ y: row, from: x, to: x + size + 2, action: { type: "button", index } });
+    top.push([`\u256D${line}\u256E`, color]);
+    middle.push(["\u2502", color], [label, isFocused ? COLORS.bright : color, isFocused ? COLORS.selectedRow : void 0, true], ["\u2502", color]);
+    bottom.push([`\u2534${line}\u2534`, color]);
+    x += size + 2;
   }
-  return runs;
+  return { top, middle, bottom };
 }
 function syncText() {
   const { status, busy } = app.scm;
@@ -13615,7 +13655,7 @@ function addChanges2(rows, width, height) {
     }
     scm.cursor = Math.max(0, Math.min(scm.cursor, items.length - 1));
     scm.top = scrollTop(scm.top, scm.cursor, items.length, listHeight);
-    addList(body3, items, scm.top, listHeight, inner, "change", (item, index) => scmRow(item, index === scm.cursor, isFocused, inner));
+    addList(body3, items, scm.top, listHeight, inner, "change", (item, index, y) => scmRow(item, index === scm.cursor, isFocused, inner, y));
   });
 }
 function messageRows(width) {
@@ -13631,11 +13671,18 @@ function messageRows(width) {
     return inputRow(" ", { text: line, cursor: message.cursor - lineStart }, width);
   });
 }
-function scmRow(row, isCursor, isFocused, width) {
+function allButton(section, width, count, y) {
+  if (section === "conflicts") return [];
+  const label = section === "staged" ? " U \u2212 " : " S + ";
+  const end = width - widthOf(` ${count} `) - 2;
+  sidebarZones.push({ y, from: end - widthOf(label), to: end, action: { type: "all", section } });
+  return [[label.slice(0, 3), COLORS.muted], [label.slice(3), COLORS.link, void 0, true], [" ", COLORS.text]];
+}
+function scmRow(row, isCursor, isFocused, width, y) {
   const background = rowBackground(isCursor, isFocused);
   if (row.type === "section") {
     const title = SECTIONS.find((s) => s.id === row.section)?.title ?? row.section;
-    return twoEnds([[app.scm.collapsed.has(row.section) && app.scm.query === "" ? " \u25B8 " : " \u25BE ", COLORS.muted], [title, COLORS.text, void 0, true]], [[` ${row.count} `, COLORS.bright, COLORS.focus], [" ", COLORS.text]], width, background);
+    return twoEnds([[app.scm.collapsed.has(row.section) && app.scm.query === "" ? " \u25B8 " : " \u25BE ", COLORS.muted], [title, COLORS.text, void 0, true]], [...allButton(row.section, width, row.count, y), [` ${row.count} `, COLORS.bright, COLORS.focus], [" ", COLORS.text]], width, background);
   }
   const { change } = row;
   const isMarked = app.scm.marks.has(`${change.section}:${change.path}`);
@@ -13674,7 +13721,7 @@ function keysOf(section) {
   switch (section) {
     case "files":
       if (tree.search) return TYPING_KEYS;
-      return tree.results ? RESULT_KEYS : "a add  m mark  / search  ? keys";
+      return tree.results ? RESULT_KEYS : "a add  m mark  / search  ?";
     case "scm":
       return scm.search ? TYPING_KEYS : "s stage  c commit  b branch  ?";
     case "commit":
@@ -13965,14 +14012,17 @@ function hints(view, vim) {
 var PANE_ID2 = "canopy";
 var VIEW = "canopy-view";
 var SIDEBAR = "canopy-sidebar";
+var EDGE_TOP = "canopy-edge-top";
+var EDGE_BOTTOM = "canopy-edge-bottom";
 var POLL_MS = 2e3;
 var LEADER_MS = 400;
 var KEY_REPEAT_MS = 60;
 var MAX_BURST = 40;
 var BAND_ROWS = 18;
 var LEADER_KEYS = "esfbrx? ";
-var sidebarSize = { width: 36, height: 20 };
-var sent = { [VIEW]: 0, [SIDEBAR]: 0 };
+var sidebarSize = { width: 36, height: 20, isDocked: false };
+var sent = { [VIEW]: 0, [SIDEBAR]: 0, [EDGE_TOP]: 0, [EDGE_BOTTOM]: 0 };
+var hasUnderlay = false;
 var handled = { [VIEW]: 0, [SIDEBAR]: 0 };
 var leader;
 var isPolling = false;
@@ -14077,8 +14127,18 @@ function register(on, options) {
       return Box({ height: 0, children: [] });
     }
     const [width, height] = [e.props.bodyColumns, e.props.scroll.bodyRows];
-    Object.assign(sidebarSize, { width, height });
+    const isResized = width !== sidebarSize.width || height !== sidebarSize.height || !sidebarSize.isDocked;
+    Object.assign(sidebarSize, { width, height, isDocked: e.props.placement === "dock" });
+    if (isResized) $.ui.invalidate("ui.render");
     return Box({ width, height, children: [Client({ key: SIDEBAR, module: "./viewer.js", width, height, props: sidebarFrame() })] });
+  });
+  on("ui.render", { component: "Underlay", surface: "terminal" }, async ($, e, next) => {
+    hasUnderlay = true;
+    if (!sidebarSize.isDocked || !(await $.ui.panes()).some((pane) => pane.id === PANE_ID2 && pane.isShown)) return next(e);
+    const { Box, Client } = $.ui.resolve(e);
+    const { width, height } = sidebarSize;
+    const edge = (key2, top) => Box({ position: "absolute", top, right: 0, width, height: 1, children: [Client({ key: key2, module: "./viewer.js", width, height: 1, props: edgeFrame(key2) })] });
+    return Box({ width: e.props.columns, height: e.props.rows, children: [edge(EDGE_TOP, 0), edge(EDGE_BOTTOM, height + 1)] });
   });
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const below = await next(e);
@@ -14096,13 +14156,14 @@ function register(on, options) {
     const children = [below];
     if (app.isBandShown && "Client" in elements) {
       const [width, height] = [e.props.bodyColumns, Math.max(5, Math.min(BAND_ROWS, e.props.maxRows - 2))];
-      Object.assign(sidebarSize, { width, height });
+      Object.assign(sidebarSize, { width, height, isDocked: false });
       children.push(Box({ width, height, children: [elements.Client({ key: SIDEBAR, module: "./viewer.js", width, height, props: sidebarFrame() })] }));
     }
     if (pieces.length > 0) children.push(Text({ wrap: "truncate-end", children: pieces }));
     return Box({ flexDirection: "column", children });
   });
   on("ui.message", ($, e, next) => {
+    if (e.element === EDGE_TOP || e.element === EDGE_BOTTOM) return sent[e.element] === app.version ? {} : { props: edgeFrame(e.element) };
     if (e.element !== VIEW && e.element !== SIDEBAR) return next(e);
     const element2 = e.element;
     const points = pointsIn(e.data).filter((point) => point.id > handled[element2]);
@@ -14119,6 +14180,8 @@ function register(on, options) {
     const result = await next(e);
     if (e.id !== PANE_ID2 || app.sidebarSeat === "band") return result;
     app.isSidebarOpen = false;
+    sidebarSize.isDocked = false;
+    $.ui.invalidate("ui.render");
     if (app.focus !== "view") app.focus = "prompt";
     syncPrompt($);
     return result;
@@ -14228,10 +14291,20 @@ function viewFrame() {
   const rows = app.view ? viewRows(app.view, width, height) : [];
   return { ...packRows(rows), width, height, isBusy: app.focus === "view", handled: handled[VIEW] };
 }
+function drawSidebar() {
+  const { width, height, isDocked } = sidebarSize;
+  return isDocked && hasUnderlay ? dockedRows(width, height) : sidebarRows(width, height);
+}
+function edgeFrame(key2) {
+  sent[key2] = app.version;
+  drawSidebar();
+  const row = key2 === EDGE_TOP ? outerRows.top : outerRows.bottom;
+  return { ...packRows([row]), width: sidebarSize.width, height: 1, isBusy: app.focus !== "view" && app.focus !== "prompt", handled: 0 };
+}
 function sidebarFrame() {
   const { width, height } = sidebarSize;
   sent[SIDEBAR] = app.version;
-  return { ...packRows(sidebarRows(width, height)), width, height, isBusy: app.focus !== "view" && app.focus !== "prompt", handled: handled[SIDEBAR] };
+  return { ...packRows(drawSidebar()), width, height, isBusy: app.focus !== "view" && app.focus !== "prompt", handled: handled[SIDEBAR] };
 }
 function colorVisible($) {
   const { view } = app;
@@ -14283,6 +14356,7 @@ async function pointAtSidebar($, { isDrag, x, y }) {
     if (app.picker) app.picker.cursor = action.index;
     return acceptPicker($);
   }
+  if (action.type === "all") return moveSection($, action.section);
   await focusOn($, action.type === "file" ? "files" : "scm");
   if (action.type === "button") return pressButton($, action.index);
   if (action.type === "file") {

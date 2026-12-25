@@ -2,7 +2,7 @@ import { baseName, joinPath, relativePath } from '../io/paths.ts'
 import { commit, draftMessage, fetchRemote, pull, push } from '../scm/commands.ts'
 import { changeKey, changePath, discardFile, refreshStatus, stage, undoDiscard, unstage } from '../scm/repo.ts'
 import { allChanges, changesIn, scmRows, shownIn, type ScmRow } from '../scm/rows.ts'
-import type { Change } from '../scm/status.ts'
+import type { Change, Section } from '../scm/status.ts'
 import { latestTurn, openReplay, play, stepFile, stepReplay, stepTurn } from '../replay/player.ts'
 import { closeDir, loadDir, loadIndex, openDir, pollDirs, rebuildRows, reveal, searchTree } from '../tree/model.ts'
 import { alignSides, applyLayout, discardAtCursor, goToHunk, openChange, openNextChange, switchSide, toggleStaged } from '../view/diff.ts'
@@ -511,8 +511,8 @@ export function scmKey($: EngineInterface, key: string): boolean {
       if (row?.type === 'change') leaveFile($, () => start($, openFile($, changePath(row.change))))
       return true
     case 's': start($, stageSelected($, row)); return true
-    case 'S': start($, stage($, [...shownIn('changes'), ...shownIn('conflicts')]).then(() => refreshStatus($))); return true
-    case 'U': start($, unstage($, shownIn('staged')).then(() => refreshStatus($))); return true
+    case 'S': case '+': start($, stage($, [...shownIn('changes'), ...shownIn('conflicts')]).then(() => refreshStatus($))); return true
+    case 'U': case '-': start($, unstage($, shownIn('staged')).then(() => refreshStatus($))); return true
     case 'x': askDiscard($, row); return true
     case 'u': start($, undoDiscard($).then((path) => refreshStatus($).then(() => say($, `Restored ${baseName(path)}`)))); return true
     case 'm':
@@ -602,6 +602,12 @@ function buttonKey($: EngineInterface, key: string): boolean {
 }
 
 /** The three buttons under the commit box: Commit, Commit and push, branch. */
+/** The + and − beside a section's title. */
+export function moveSection($: EngineInterface, section: Section): void {
+  const changes = shownIn(section)
+  start($, (section === 'staged' ? unstage($, changes) : stage($, changes)).then(() => refreshStatus($)))
+}
+
 export function pressButton($: EngineInterface, button: number): void {
   if (button === 2) start($, openBranches($))
   else start($, commit($, button === 1))

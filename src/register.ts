@@ -1,6 +1,6 @@
 import type { ClientKeyEvent, On, PluginOptions, PromptEditInput, PromptEditResult } from 'claude-code'
 import { chipLabel, describeChips } from './app/context.ts'
-import { filesKey, focusOn, handleKey, hasReplay, pressButton, runLeader, scmKey, typeText } from './app/control.ts'
+import { filesKey, focusOn, handleKey, hasReplay, moveSection, pressButton, runLeader, scmKey, typeText } from './app/control.ts'
 import { messageOf, say, start } from './app/feedback.ts'
 import { isPrintable, keyName } from './app/keys.ts'
 import { acceptPicker } from './app/picker.ts'
@@ -13,7 +13,7 @@ import { openReplay } from './replay/player.ts'
 import { findRepo, refreshStatus } from './scm/repo.ts'
 import { pollDirs } from './tree/model.ts'
 import { COLORS, packRows, type Run } from './ui/paint.ts'
-import { sidebarRows, sidebarZones } from './ui/sidebar-frame.ts'
+import { dockedRows, outerRows, sidebarRows, sidebarZones } from './ui/sidebar-frame.ts'
 import { viewHit, viewRows } from './ui/view-frame.ts'
 import { followDisk, switchSide } from './view/diff.ts'
 import { checkDisk } from './view/file.ts'
@@ -22,6 +22,8 @@ import { placeRow } from './view/open.ts'
 const PANE_ID = 'canopy'
 const VIEW = 'canopy-view'
 const SIDEBAR = 'canopy-sidebar'
+const EDGE_TOP = 'canopy-edge-top'
+const EDGE_BOTTOM = 'canopy-edge-bottom'
 const POLL_MS = 2000
 const LEADER_MS = 400
 /** A held-down space repeats faster than anyone presses it on purpose. */
@@ -31,9 +33,11 @@ const MAX_BURST = 40
 const BAND_ROWS = 18
 const LEADER_KEYS = 'esfbrx? '
 
-const sidebarSize = { width: 36, height: 20 }
+const sidebarSize = { width: 36, height: 20, isDocked: false }
 /** Version each drawing last received. */
-const sent = { [VIEW]: 0, [SIDEBAR]: 0 }
+const sent = { [VIEW]: 0, [SIDEBAR]: 0, [EDGE_TOP]: 0, [EDGE_BOTTOM]: 0 }
+/** Claude Code raises the layer under its interface; not with reduced motion or a screen reader. */
+let hasUnderlay = false
 /** Last pointer event taken from each drawing. */
 const handled = { [VIEW]: 0, [SIDEBAR]: 0 }
 let leader: { spaces: number; at: number; text: string; cursor: number } | undefined
@@ -150,8 +154,20 @@ export function register(on: On, options: PluginOptions): void {
       return Box({ height: 0, children: [] })
     }
     const [width, height] = [e.props.bodyColumns, e.props.scroll.bodyRows]
-    Object.assign(sidebarSize, { width, height })
+    const isResized = width !== sidebarSize.width || height !== sidebarSize.height || !sidebarSize.isDocked
+    Object.assign(sidebarSize, { width, height, isDocked: e.props.placement === 'dock' })
+    if (isResized) $.ui.invalidate('ui.render')
     return Box({ width, height, children: [Client({ key: SIDEBAR, module: './viewer.js', width, height, props: sidebarFrame() })] })
+  })
+  on('ui.render', { component: 'Underlay', surface: 'terminal' }, async ($, e, next) => {
+    hasUnderlay = true
+    if (!sidebarSize.isDocked || !(await $.ui.panes()).some((pane) => pane.id === PANE_ID && pane.isShown)) return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    const { width, height } = sidebarSize
+    // The dock starts at the window's top with the close mark's row and ends with a blank one
+    const edge = (key: typeof EDGE_TOP | typeof EDGE_BOTTOM, top: number) =>
+      Box({ position: 'absolute', top, right: 0, width, height: 1, children: [Client({ key, module: './viewer.js', width, height: 1, props: edgeFrame(key) })] })
+    return Box({ width: e.props.columns, height: e.props.rows, children: [edge(EDGE_TOP, 0), edge(EDGE_BOTTOM, height + 1)] })
   })
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
@@ -169,13 +185,14 @@ export function register(on: On, options: PluginOptions): void {
     const children = [below]
     if (app.isBandShown && 'Client' in elements) {
       const [width, height] = [e.props.bodyColumns, Math.max(5, Math.min(BAND_ROWS, e.props.maxRows - 2))]
-      Object.assign(sidebarSize, { width, height })
+      Object.assign(sidebarSize, { width, height, isDocked: false })
       children.push(Box({ width, height, children: [elements.Client({ key: SIDEBAR, module: './viewer.js', width, height, props: sidebarFrame() })] }))
     }
     if (pieces.length > 0) children.push(Text({ wrap: 'truncate-end', children: pieces }))
     return Box({ flexDirection: 'column', children })
   })
   on('ui.message', ($, e, next) => {
+    if (e.element === EDGE_TOP || e.element === EDGE_BOTTOM) return sent[e.element] === app.version ? {} : { props: edgeFrame(e.element) }
     if (e.element !== VIEW && e.element !== SIDEBAR) return next(e)
     const element = e.element
     const points = pointsIn(e.data).filter((point) => point.id > handled[element])
@@ -192,6 +209,8 @@ export function register(on: On, options: PluginOptions): void {
     const result = await next(e)
     if (e.id !== PANE_ID || app.sidebarSeat === 'band') return result
     app.isSidebarOpen = false
+    sidebarSize.isDocked = false
+    $.ui.invalidate('ui.render')
     if (app.focus !== 'view') app.focus = 'prompt'
     syncPrompt($)
     return result
@@ -326,10 +345,22 @@ function viewFrame() {
   return { ...packRows(rows), width, height, isBusy: app.focus === 'view', handled: handled[VIEW] }
 }
 
+function drawSidebar(): Run[][] {
+  const { width, height, isDocked } = sidebarSize
+  return isDocked && hasUnderlay ? dockedRows(width, height) : sidebarRows(width, height)
+}
+
+function edgeFrame(key: typeof EDGE_TOP | typeof EDGE_BOTTOM) {
+  sent[key] = app.version
+  drawSidebar()
+  const row = key === EDGE_TOP ? outerRows.top : outerRows.bottom
+  return { ...packRows([row]), width: sidebarSize.width, height: 1, isBusy: app.focus !== 'view' && app.focus !== 'prompt', handled: 0 }
+}
+
 function sidebarFrame() {
   const { width, height } = sidebarSize
   sent[SIDEBAR] = app.version
-  return { ...packRows(sidebarRows(width, height)), width, height, isBusy: app.focus !== 'view' && app.focus !== 'prompt', handled: handled[SIDEBAR] }
+  return { ...packRows(drawSidebar()), width, height, isBusy: app.focus !== 'view' && app.focus !== 'prompt', handled: handled[SIDEBAR] }
 }
 
 function colorVisible($: EngineInterface): void {
@@ -391,6 +422,7 @@ async function pointAtSidebar($: EngineInterface, { isDrag, x, y }: Point): Prom
     if (app.picker) app.picker.cursor = action.index
     return acceptPicker($)
   }
+  if (action.type === 'all') return moveSection($, action.section)
   await focusOn($, action.type === 'file' ? 'files' : 'scm')
   if (action.type === 'button') return pressButton($, action.index)
   if (action.type === 'file') {

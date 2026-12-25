@@ -47,7 +47,7 @@ def expect(t, name, cond, wait=2.5):
     print('PASS' if ok else 'FAIL', name)
     if not ok: t.fails += 1; show(t, 'screen at failure: ' + name)
     return ok
-def section(name, count): return lambda t: re.search(rf'▾ {name}\s+{count}\b', t.text())
+def section(name, count): return lambda t: re.search(rf'▾ {name}[ SU+−]+{count}\b', t.text())
 def prompt(t):
     lines = t.text().split('\n'); at = [i for i, l in enumerate(lines) if l.lstrip().startswith('❯')]
     return lines[at[-1]].split('│')[0].replace('\xa0', ' ').strip() if at else ''

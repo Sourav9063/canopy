@@ -3,7 +3,7 @@ export const COLORS = {
   background: '#000000', text: '#e6edf3', bright: '#ffffff', muted: '#8b949e', lineNumber: '#6e7681', border: '#30363d',
   focus: '#1f6feb', link: '#58a6ff', added: '#3fb950', removed: '#f85149', modified: '#d29922', purple: '#bc8cff', orange: '#ffa657',
   cursorRow: '#0e182b', selectedRow: '#1d3a63', selection: '#1d4272', search: '#5c4813', addedRow: '#0d2818', removedRow: '#2d1115', filler: '#21262d',
-  button: '#238636', buttonAlt: '#0f5323', cursor: '#e6edf3', cursorText: '#000000',
+  cursor: '#e6edf3', cursorText: '#000000',
 } as const
 
 /** A piece of a line: text, color, and optionally a background and bold type. */

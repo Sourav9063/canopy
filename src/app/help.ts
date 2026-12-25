@@ -35,7 +35,7 @@ File
 
 Source Control
   Enter  diff        o  open file        s  stage or unstage
-  S / U  stage or unstage all            x  discard, u brings it back
+  S / U or + / -  stage, unstage all     x  discard, u brings it back
   c  write the commit message            gc commit
   b  branches        gp push   gl pull   gf fetch
   Space g  let Claude draft the message
