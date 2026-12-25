@@ -1,0 +1,18 @@
+{
+  "name": "canopy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc -p .",
+    "test": "node --test test/*.test.ts",
+    "build:spike": "node spike/build.mjs"
+  },
+  "devDependencies": {
+    "@shikijs/langs-precompiled": "^4.8.2",
+    "diff": "^10.0.1",
+    "esbuild": "^0.28.2",
+    "shiki": "^4.8.2",
+    "typescript": "^7.1.2"
+  }
+}

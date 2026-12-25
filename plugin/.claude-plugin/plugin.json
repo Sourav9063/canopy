@@ -1,0 +1,13 @@
+{
+  "name": "canopy",
+  "version": "0.1.0",
+  "description": "A file tree, Vim-style editor, Source Control panel and edit replay beside your conversation. Point at code or change it, and Claude knows.",
+  "author": { "name": "Sourav Ahmed" },
+  "license": "MIT",
+  "keywords": ["files", "editor", "vim", "git", "diff"],
+  "userConfig": {
+    "viewer_height": { "type": "number", "title": "File view height", "description": "Percent of the terminal height for files, diffs and replays (30 to 90)", "default": 70, "min": 30, "max": 90 },
+    "sidebar_width": { "type": "number", "title": "Sidebar width", "description": "Columns for the file tree and Source Control (26 to 80)", "default": 38, "min": 26, "max": 80 },
+    "attach_edits": { "type": "boolean", "title": "Tell Claude about my edits", "description": "Add the diff of files you save in Canopy to your next message", "default": true }
+  }
+}

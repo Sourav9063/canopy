@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+__pycache__/
+spike/plugin/hooks/*.js
+spike/plugin/.claude-plugin/types/
+spike/out/
+test/e2e/out/

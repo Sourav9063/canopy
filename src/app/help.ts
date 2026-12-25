@@ -1,0 +1,46 @@
+export const HELP = `Anywhere at the prompt: press Space twice, then
+  e  files             s  Source Control     f  find a file
+  r  replay edits      b  switch branch      Space  last file
+  x  drop the last attachment                ?  this page
+
+In every Canopy view, Space is the leader key
+  Space e / s / f / b / r   the same places as above
+  Space p       back to the prompt, everything stays open
+  Space Esc     close the open file or diff
+  Space q       close Canopy
+  Space a       add the whole file, or a file's diff in Source Control
+  Space Enter   same as Shift+Enter, for terminals without it
+
+Files
+  j k  gg G  Ctrl+F Ctrl+B   move          l h   open and close folders
+  Enter         open                       Shift+Enter or a   add @path
+  m             mark several, then add     /     search, n and N or p move
+  ]g [g         next, previous changed file
+  y copy path   H dotfiles   I ignored files   W close folders   R refresh
+
+File
+  Vim motions, operators, text objects, counts, visual modes, . u Ctrl+R
+  Shift+Enter   add the selection, or the line, to your message
+  Space w  :w   save. Claude learns about the edit with your next message
+  :w!  :e!      keep your version, load the one on disk
+  ]c [c         next, previous change since the last commit
+  Space d / u   half a page. Claude Code keeps Ctrl+D for itself
+  Ctrl+W l      to the sidebar             Ctrl+W j   to the prompt
+
+Source Control
+  Enter  diff        o  open file        s  stage or unstage
+  S / U  stage or unstage all            x  discard, u brings it back
+  c  write the commit message            gc commit
+  b  branches        gp push   gl pull   gf fetch
+  Space g  let Claude draft the message
+
+Diff
+  Tab  other side    ]c [c  change       ]f [f  file
+  s  stage or unstage the change, or only the selected lines
+  x  discard it      t  side by side or unified
+  f  whole file or only changes          Enter  edit here     q  close
+
+Replay
+  n p  step          gg G 3G  first, last, third
+  ]f [f  file        ]t [t  turn         P  play or pause
+  Enter  open the file here              q  close`

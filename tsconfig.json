@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "lib": ["esnext"],
+    "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "allowImportingTsExtensions": true, "skipLibCheck": true,
+    "types": [], "paths": { "claude-code": ["./types/claude-code/index.d.ts"] }
+  },
+  "include": ["src"]
+}
