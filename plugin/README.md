@@ -18,15 +18,15 @@ At the prompt, press `Space Space` and then:
 | --- | --- |
 | `e` | Files |
 | `s` | Source Control |
-| `f` | Find a file |
-| `t` | Search text |
+| `f` | File search |
+| `t` | Text search |
 | `b` | Switch branch |
 | `r` | Replay of Claude's last edits |
 | `Space` | The last file |
 | `x` | Removes the last attachment |
 | `?` | All keys |
 
-Inside Canopy, `Space` is the leader key. `Space ?` lists every key.
+Inside Canopy, `Space` is the leader key; in a commit message or a search, press it twice. `Space ?` lists every key.
 
 - **Files:** `h j k l`, `Enter` to open, `a` or `Shift+Enter` to add `@path` to your message, `m` to mark several first.
 - **Search:** `/`, type, `Enter`. Then `j` `k` move through the matches, `a` adds, `m` marks, `Enter` opens and `Esc` goes back.

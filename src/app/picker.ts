@@ -24,7 +24,7 @@ let textQuery = ''
 
 export async function openFinder($: EngineInterface): Promise<void> {
   await holdDraft($)
-  showPicker($, 'files', 'Open file')
+  showPicker($, 'files', 'File search')
   await loadIndex($)
   filterPicker($)
 }
@@ -33,7 +33,7 @@ export async function openFinder($: EngineInterface): Promise<void> {
 export async function openTextSearch($: EngineInterface): Promise<void> {
   await holdDraft($)
   const { picker } = app
-  if (picker?.kind !== 'text') return showPicker($, 'text', 'Search text')
+  if (picker?.kind !== 'text') return showPicker($, 'text', 'Text search')
   picker.isListing = app.focus !== 'picker' && picker.items.length > 0
   if (app.focus !== 'picker') app.pickerReturn = app.focus
   app.focus = 'picker'

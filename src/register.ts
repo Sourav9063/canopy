@@ -2,7 +2,7 @@ import type { ClientKeyEvent, On, PluginOptions, PromptEditInput, PromptEditResu
 import { chipLabel, describeChips } from './app/context.ts'
 import { filesKey, focusOn, handleKey, hasReplay, moveSection, pressButton, runLeader, scmKey, typeText } from './app/control.ts'
 import { messageOf, say, start } from './app/feedback.ts'
-import { isPrintable, keyName } from './app/keys.ts'
+import { isPrintable, KEY_REPEAT_MS, keyName, LEADER_MS } from './app/keys.ts'
 import { acceptPicker } from './app/picker.ts'
 import { standIn, syncPrompt } from './app/prompt-box.ts'
 import { activeVim, app, isTyping, touch, type EngineInterface } from './app/state.ts'
@@ -25,9 +25,6 @@ const SIDEBAR = 'canopy-sidebar'
 const EDGE_TOP = 'canopy-edge-top'
 const EDGE_BOTTOM = 'canopy-edge-bottom'
 const POLL_MS = 2000
-const LEADER_MS = 400
-/** A held-down space repeats faster than anyone presses it on purpose. */
-const KEY_REPEAT_MS = 60
 /** Longer text at a command prompt is a paste, not a burst of keys. */
 const MAX_BURST = 40
 const BAND_ROWS = 18

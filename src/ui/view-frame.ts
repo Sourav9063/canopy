@@ -312,6 +312,6 @@ function hints(view: View, vim: Vim): string {
   if (vim.isVisual) return view.kind === 'diff' && view.source.type === 'change' ? 'S-Enter add  s stage lines' : 'S-Enter add to message'
   if (view.kind === 'text') return 'q close'
   if (view.kind === 'file') return 'S-Enter add  Spc w save  Spc Esc close'
-  if (view.source.type === 'replay') return 'n next  p prev  P play  Enter open  S-Enter add  q close'
+  if (view.source.type === 'replay') return 'n next  p/N prev  P play  Enter open  S-Enter add  q close'
   return `${view.source.change.section === 'staged' ? 's unstage' : 's stage  x discard'}  n change  ]f file  Enter edit  q close`
 }

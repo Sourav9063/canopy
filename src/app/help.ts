@@ -1,11 +1,12 @@
 export const HELP = `Anywhere at the prompt: press Space twice, then
-  e  files             s  Source Control     f  find a file
-  t  search text
+  e  files             s  Source Control     f  file search
+  t  text search
   r  replay edits      b  switch branch      Space  last file
   x  drop the last attachment                ?  this page
 
 In every Canopy view, Space is the leader key
   Space e / s / f / t / b / r  the same places as above
+  In a text field (commit message, searches) press Space twice, as at the prompt
   Space p       back to the prompt, everything stays open
   Space Esc     close the open file or diff
   Space q       close Canopy
@@ -50,6 +51,6 @@ Diff
   f  whole file or only changes          Enter  edit here     q  close
 
 Replay
-  n p  step          gg G 3G  first, last, third
+  n p  step (N = p)  gg G 3G  first, last, third
   ]f [f  file        ]t [t  turn         P  play or pause
   Enter  open the file here              q  close`

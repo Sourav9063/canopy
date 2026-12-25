@@ -100,9 +100,11 @@ The tree follows your project, with the same colors as VS Code: yellow for modif
 
 Search works the same way in Source Control, where `s`, `S` and `x` then act on the matches only.
 
+![File search](docs/images/file-search.png)
+
 `Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again opens one.
 
-### Search in text
+### Text search
 
 ![Text matches listed under each file](docs/images/text-search.png)
 
@@ -146,7 +148,7 @@ Old on the left, new on the right. A narrow window gets one column. `n` and `N` 
 
 ![The replay of an edit by Claude](docs/images/replay.png)
 
-After Claude edits files, a line above the prompt shows how many edits there were. Press `Space Space r` to step through them one by one: `n` for the next, `p` for the previous, `P` to play them all. `Shift+Enter` adds an edit to your message, so you can ask about it.
+After Claude edits files, a line above the prompt shows how many edits there were. Press `Space Space r` to step through them one by one: `n` for the next, `p` or `N` for the previous, `P` to play them all. `Shift+Enter` adds an edit to your message, so you can ask about it.
 
 ### Mouse
 
@@ -162,8 +164,8 @@ Press `Space` twice, then:
 | --- | --- |
 | `e` | Files |
 | `s` | Source Control |
-| `f` | Find a file |
-| `t` | Search text |
+| `f` | File search |
+| `t` | Text search |
 | `b` | Switch branch |
 | `r` | Replay Claude's last edits |
 | `Space` | Back to the last file |
@@ -173,6 +175,8 @@ Press `Space` twice, then:
 ### In every Canopy view
 
 `Space` is the leader key. `Space e`, `s`, `f`, `t`, `b` and `r` open the same places as above.
+
+While you type in a commit message or a search, press `Space` twice and then the key, as at the prompt. The two spaces are removed from your text. In the file editor's insert mode, spaces are always text.
 
 | Key | Action |
 | --- | --- |
@@ -259,7 +263,7 @@ Press `Space` twice, then:
 
 | Key | Action |
 | --- | --- |
-| `n` `p` | Next, previous edit |
+| `n`, `p` or `N` | Next, previous edit |
 | `gg` `G` `3G` | First, last, third edit |
 | `]f` `[f` | Next, previous file |
 | `]t` `[t` | Next, previous turn |

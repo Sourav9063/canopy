@@ -12311,15 +12311,47 @@ ${text2}
 ${mark2}`;
 }
 
+// src/app/keys.ts
+var NAMES = {
+  escape: "Esc",
+  space: " ",
+  tab: "Tab",
+  backspace: "BS",
+  delete: "Del",
+  left: "Left",
+  right: "Right",
+  up: "Up",
+  down: "Down",
+  home: "Home",
+  end: "End",
+  pageup: "PgUp",
+  pagedown: "PgDn"
+};
+var LEADER_MS = 400;
+var KEY_REPEAT_MS = 60;
+function keyName(e) {
+  if (e.key === "return" || e.key === "enter") return e.shift || e.meta ? "S-Enter" : "Enter";
+  if (e.key === "tab" && e.shift) return "S-Tab";
+  if (e.key === "backspace" && (e.meta || e.ctrl)) return "C-w";
+  const name = NAMES[e.key] ?? e.key;
+  if (e.ctrl) return `C-${name}`;
+  if (e.meta) return `M-${name}`;
+  return e.shift && name.length === 1 ? name.toUpperCase() : name;
+}
+function isPrintable(key2) {
+  return [...key2].length === 1;
+}
+
 // src/app/help.ts
 var HELP = `Anywhere at the prompt: press Space twice, then
-  e  files             s  Source Control     f  find a file
-  t  search text
+  e  files             s  Source Control     f  file search
+  t  text search
   r  replay edits      b  switch branch      Space  last file
   x  drop the last attachment                ?  this page
 
 In every Canopy view, Space is the leader key
   Space e / s / f / t / b / r  the same places as above
+  In a text field (commit message, searches) press Space twice, as at the prompt
   Space p       back to the prompt, everything stays open
   Space Esc     close the open file or diff
   Space q       close Canopy
@@ -12364,7 +12396,7 @@ Diff
   f  whole file or only changes          Enter  edit here     q  close
 
 Replay
-  n p  step          gg G 3G  first, last, third
+  n p  step (N = p)  gg G 3G  first, last, third
   ]f [f  file        ]t [t  turn         P  play or pause
   Enter  open the file here              q  close`;
 
@@ -12447,14 +12479,14 @@ var textSearches = 0;
 var textQuery = "";
 async function openFinder($) {
   await holdDraft($);
-  showPicker($, "files", "Open file");
+  showPicker($, "files", "File search");
   await loadIndex($);
   filterPicker($);
 }
 async function openTextSearch($) {
   await holdDraft($);
   const { picker } = app;
-  if (picker?.kind !== "text") return showPicker($, "text", "Search text");
+  if (picker?.kind !== "text") return showPicker($, "text", "Text search");
   picker.isListing = app.focus !== "picker" && picker.items.length > 0;
   if (app.focus !== "picker") app.pickerReturn = app.focus;
   app.focus = "picker";
@@ -12740,12 +12772,39 @@ function typeText($, text2, erased) {
   app.notice = void 0;
   const input = activeInput();
   const vim = app.view && activeVim(app.view);
+  if (erased > 0) app.hasLeader = false;
   for (let n = 0; n < erased; n++) input ? input.feed("BS") : vim?.feed("BS");
   if (text2 !== "") {
-    if (input) input.insert(text2);
+    if (input && /^ +\S?$|^\S$/.test(text2)) {
+      if ([...text2].some((ch) => typeInField($, input, ch))) return;
+    } else if (input) input.insert(text2);
     else if (vim) [...text2].length === 1 ? vim.feed(text2) : vim.paste(text2);
   }
   afterTyping($);
+}
+var FIELD_LEADER_KEYS = "esftbrpgx?";
+var lastSpace = { at: 0, input: void 0, cursor: -1 };
+function typeInField($, input, ch) {
+  const now = Date.now();
+  const before = input.text.slice(0, input.cursor);
+  if (app.hasLeader) {
+    app.hasLeader = false;
+    const isLastFile = ch === " " && before.trim() === "" && now - lastSpace.at >= KEY_REPEAT_MS;
+    if (before.endsWith("  ") && (isLastFile || FIELD_LEADER_KEYS.includes(ch))) {
+      input.feed("BS");
+      input.feed("BS");
+      afterTyping($);
+      app.tree.search = void 0;
+      app.scm.search = void 0;
+      runLeader($, ch);
+      return true;
+    }
+  } else if (ch === " " && lastSpace.input === input && lastSpace.cursor === input.cursor && now - lastSpace.at < LEADER_MS) {
+    app.hasLeader = !/[.!?:] $/.test(before);
+  }
+  input.insert(ch);
+  if (ch === " ") lastSpace = { at: now, input, cursor: input.cursor };
+  return false;
 }
 function activeInput() {
   if (app.focus === "commit") return app.scm.message;
@@ -12765,6 +12824,10 @@ function afterTyping($) {
 }
 function typeKey($, key2) {
   app.notice = void 0;
+  if (app.hasLeader) {
+    app.hasLeader = false;
+    if (key2 === "Esc") return true;
+  }
   if (app.focus === "view" && app.view) {
     vimKey($, app.view, key2);
     return true;
@@ -13378,6 +13441,7 @@ function replayKey($, view, key2) {
       step(1);
       return true;
     case "p":
+    case "N":
     case "h":
     case "Left":
       step(-1);
@@ -13440,35 +13504,6 @@ function afterVim(view) {
 }
 function hasReplay() {
   return latestTurn() >= 0;
-}
-
-// src/app/keys.ts
-var NAMES = {
-  escape: "Esc",
-  space: " ",
-  tab: "Tab",
-  backspace: "BS",
-  delete: "Del",
-  left: "Left",
-  right: "Right",
-  up: "Up",
-  down: "Down",
-  home: "Home",
-  end: "End",
-  pageup: "PgUp",
-  pagedown: "PgDn"
-};
-function keyName(e) {
-  if (e.key === "return" || e.key === "enter") return e.shift || e.meta ? "S-Enter" : "Enter";
-  if (e.key === "tab" && e.shift) return "S-Tab";
-  if (e.key === "backspace" && (e.meta || e.ctrl)) return "C-w";
-  const name = NAMES[e.key] ?? e.key;
-  if (e.ctrl) return `C-${name}`;
-  if (e.meta) return `M-${name}`;
-  return e.shift && name.length === 1 ? name.toUpperCase() : name;
-}
-function isPrintable(key2) {
-  return [...key2].length === 1;
 }
 
 // src/replay/recorder.ts
@@ -13860,7 +13895,7 @@ function hintFor(section) {
     const key2 = section === "files" ? "e" : section === "picker" ? "t" : "s";
     return muted(app.focus === "prompt" ? `Spc Spc ${key2}` : `Spc ${key2}`);
   }
-  if (app.hasLeader) return [[" Space ", COLORS.link, void 0, true], ["e s f t b r p  a add  Esc ", COLORS.text]];
+  if (app.hasLeader) return [[" Space ", COLORS.link, void 0, true], [isTyping() ? "e s f t b r p g x ?  Esc " : "e s f t b r p  a add  Esc ", COLORS.text]];
   return muted(keysOf(section));
 }
 var RESULT_KEYS = "j k move  a add  m mark  Esc";
@@ -14156,7 +14191,7 @@ function hints(view, vim) {
   if (vim.isVisual) return view.kind === "diff" && view.source.type === "change" ? "S-Enter add  s stage lines" : "S-Enter add to message";
   if (view.kind === "text") return "q close";
   if (view.kind === "file") return "S-Enter add  Spc w save  Spc Esc close";
-  if (view.source.type === "replay") return "n next  p prev  P play  Enter open  S-Enter add  q close";
+  if (view.source.type === "replay") return "n next  p/N prev  P play  Enter open  S-Enter add  q close";
   return `${view.source.change.section === "staged" ? "s unstage" : "s stage  x discard"}  n change  ]f file  Enter edit  q close`;
 }
 
@@ -14167,8 +14202,6 @@ var SIDEBAR = "canopy-sidebar";
 var EDGE_TOP = "canopy-edge-top";
 var EDGE_BOTTOM = "canopy-edge-bottom";
 var POLL_MS = 2e3;
-var LEADER_MS = 400;
-var KEY_REPEAT_MS = 60;
 var MAX_BURST = 40;
 var BAND_ROWS = 18;
 var LEADER_KEYS = "esftbrx? ";

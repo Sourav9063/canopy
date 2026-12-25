@@ -1,5 +1,5 @@
 import { markKey } from '../app/picker.ts'
-import { app, type Focus, type PickerItem, type TreeRow } from '../app/state.ts'
+import { app, isTyping, type Focus, type PickerItem, type TreeRow } from '../app/state.ts'
 import { baseName, dirName, joinPath } from '../io/paths.ts'
 import { SECTIONS, scmRows, type ScmRow } from '../scm/rows.ts'
 import type { Section } from '../scm/status.ts'
@@ -398,7 +398,7 @@ function hintFor(section: SidebarFocus): Run[] {
     const key = section === 'files' ? 'e' : section === 'picker' ? 't' : 's'
     return muted(app.focus === 'prompt' ? `Spc Spc ${key}` : `Spc ${key}`)
   }
-  if (app.hasLeader) return [[' Space ', COLORS.link, undefined, true], ['e s f t b r p  a add  Esc ', COLORS.text]]
+  if (app.hasLeader) return [[' Space ', COLORS.link, undefined, true], [isTyping() ? 'e s f t b r p g x ?  Esc ' : 'e s f t b r p  a add  Esc ', COLORS.text]]
   return muted(keysOf(section))
 }
 

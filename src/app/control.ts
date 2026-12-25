@@ -13,6 +13,7 @@ import { LineInput } from '../editor/line-input.ts'
 import { Vim } from '../editor/vim.ts'
 import { attachChange, attachMentions, attachPaths, attachSelection } from './attach.ts'
 import { ask, say, start } from './feedback.ts'
+import { KEY_REPEAT_MS, LEADER_MS } from './keys.ts'
 import { holdDraft } from './prompt-box.ts'
 import { HELP } from './help.ts'
 import { acceptPicker, closePicker, enterResults, filterPicker, markKey, openBranches, openFinder, openTextSearch, pickedMentions } from './picker.ts'
@@ -184,12 +185,46 @@ export function typeText($: EngineInterface, text: string, erased: number): void
   app.notice = undefined
   const input = activeInput()
   const vim = app.view && activeVim(app.view)
+  if (erased > 0) app.hasLeader = false
   for (let n = 0; n < erased; n++) input ? input.feed('BS') : vim?.feed('BS')
   if (text !== '') {
-    if (input) input.insert(text)
+    // Keys pressed fast can arrive together; a paste that merely holds spaces is text
+    if (input && /^ +\S?$|^\S$/.test(text)) {
+      if ([...text].some((ch) => typeInField($, input, ch))) return
+    } else if (input) input.insert(text)
     else if (vim) [...text].length === 1 ? vim.feed(text) : vim.paste(text)
   }
   afterTyping($)
+}
+
+/** Leader keys that make sense from a text field. */
+const FIELD_LEADER_KEYS = 'esftbrpgx?'
+let lastSpace = { at: 0, input: undefined as LineInput | undefined, cursor: -1 }
+
+/** Types one character; true when it completed a command after two quick spaces, which then leave the text. */
+function typeInField($: EngineInterface, input: LineInput, ch: string): boolean {
+  const now = Date.now()
+  const before = input.text.slice(0, input.cursor)
+  if (app.hasLeader) {
+    app.hasLeader = false
+    // A held space, or three in the middle of text, are spaces
+    const isLastFile = ch === ' ' && before.trim() === '' && now - lastSpace.at >= KEY_REPEAT_MS
+    if (before.endsWith('  ') && (isLastFile || FIELD_LEADER_KEYS.includes(ch))) {
+      input.feed('BS')
+      input.feed('BS')
+      afterTyping($)
+      app.tree.search = undefined
+      app.scm.search = undefined
+      runLeader($, ch)
+      return true
+    }
+  } else if (ch === ' ' && lastSpace.input === input && lastSpace.cursor === input.cursor && now - lastSpace.at < LEADER_MS) {
+    // Two spaces after a sentence are how some people type
+    app.hasLeader = !/[.!?:] $/.test(before)
+  }
+  input.insert(ch)
+  if (ch === ' ') lastSpace = { at: now, input, cursor: input.cursor }
+  return false
 }
 
 function activeInput(): LineInput | undefined {
@@ -212,6 +247,10 @@ function afterTyping($: EngineInterface): void {
 
 function typeKey($: EngineInterface, key: string): boolean {
   app.notice = undefined
+  if (app.hasLeader) {
+    app.hasLeader = false
+    if (key === 'Esc') return true
+  }
   if (app.focus === 'view' && app.view) {
     vimKey($, app.view, key)
     return true
@@ -713,7 +752,7 @@ function replayKey($: EngineInterface, view: DiffView, key: string): boolean {
   switch (key) {
     case ']': case '[': app.prefix = key; return true
     case 'n': case 'l': case 'Right': step(1); return true
-    case 'p': case 'h': case 'Left': step(-1); return true
+    case 'p': case 'N': case 'h': case 'Left': step(-1); return true
     case 'g':
       if (prefix === 'g') start($, openReplay($, turn, 0))
       else app.prefix = 'g'

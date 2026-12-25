@@ -5,6 +5,11 @@ const NAMES: Record<string, string> = {
   home: 'Home', end: 'End', pageup: 'PgUp', pagedown: 'PgDn',
 }
 
+/** Two spaces this close together are the leader key. */
+export const LEADER_MS = 400
+/** A held-down space repeats faster than anyone presses it on purpose. */
+export const KEY_REPEAT_MS = 60
+
 /** Vim-style name of a key press; `S-Enter` covers what terminals send for Shift+Enter and Alt+Enter. */
 export function keyName(e: ClientKeyEvent): string {
   if (e.key === 'return' || e.key === 'enter') return e.shift || e.meta ? 'S-Enter' : 'Enter'
