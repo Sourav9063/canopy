@@ -102,6 +102,19 @@ Search works the same way in Source Control, where `s`, `S` and `x` then act on 
 
 `Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again opens one.
 
+### Search in text
+
+![Text matches listed under each file](docs/images/text-search.png)
+
+`Space t` searches the text of your project, and `Space Space t` does it from the prompt. Ignored and binary files are left out. Capital letters count only when you type one.
+
+1. Type at least two letters. Each file is listed with its matching lines below it.
+2. Press `Enter` to move into the list, and `Enter` again on a file or a line. The file opens at the match, with the line and the text highlighted.
+3. Press `n` and `N` in the file for the next and previous match.
+4. Press `Space t` to go back to the list. `/` starts a new search there, and `Esc` closes it.
+
+`a` on a line adds `@path#L12` to your message. `m` marks several first.
+
 ### View and edit
 
 Files open over the top 70% of the conversation, with syntax highlighting and marks for lines changed since the last commit. Editing uses Vim keys: motions, operators, text objects, counts, visual modes, undo and repeat.
@@ -127,7 +140,7 @@ Files open over the top 70% of the conversation, with syntax highlighting and ma
 
 ![A side-by-side diff](docs/images/diff.png)
 
-Old on the left, new on the right. A narrow window gets one column. Press `s` to stage the change under the cursor, or select lines with `V` first to stage only those. `Enter` opens the file at that line for editing.
+Old on the left, new on the right. A narrow window gets one column. `n` and `N` go to the next and previous change. Press `s` to stage the change under the cursor, or select lines with `V` first to stage only those. `Enter` opens the file at that line for editing.
 
 ### Replay
 
@@ -150,6 +163,7 @@ Press `Space` twice, then:
 | `e` | Files |
 | `s` | Source Control |
 | `f` | Find a file |
+| `t` | Search text |
 | `b` | Switch branch |
 | `r` | Replay Claude's last edits |
 | `Space` | Back to the last file |
@@ -158,7 +172,7 @@ Press `Space` twice, then:
 
 ### In every Canopy view
 
-`Space` is the leader key. `Space e`, `s`, `f`, `b` and `r` open the same places as above.
+`Space` is the leader key. `Space e`, `s`, `f`, `t`, `b` and `r` open the same places as above.
 
 | Key | Action |
 | --- | --- |
@@ -206,6 +220,7 @@ Press `Space` twice, then:
 | `Shift+Enter` | Add the selection, or the line |
 | `Space w` or `:w` | Save |
 | `:w!` `:e!` | Keep your version, load the one on disk |
+| `/` `n` `N` | Search, next, previous match (`:noh` hides the marks) |
 | `]c` `[c` | Next, previous change since the last commit |
 | `Space d` `Space u` | Half a page down, up |
 | `Ctrl+W l` `Ctrl+W j` | To the sidebar, to the prompt |
@@ -232,7 +247,7 @@ Press `Space` twice, then:
 | Key | Action |
 | --- | --- |
 | `Tab` | Other side |
-| `]c` `[c` | Next, previous change |
+| `n` `N` or `]c` `[c` | Next, previous change; after a `/` search the next, previous match until `Esc` |
 | `]f` `[f` | Next, previous file |
 | `s` `x` | Stage, discard the change or the selected lines |
 | `t` | Side by side or one column |

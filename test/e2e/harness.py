@@ -34,7 +34,7 @@ def start(cols, rows, tag, prepare=None, port=None, settings=None, base=None, na
     t = Term(cols, rows, ['--plugin-dir', PLUGIN], work, base + '/config', {'ANTHROPIC_BASE_URL': f'http://127.0.0.1:{port or 9}', **(env or {})}); t.work = work; t.base = base; t.fails = 0
     t.pump(15, lambda t: 'Trust this' in t.text() or '? for shortcuts' in t.text()); t.pump(.5)
     if 'Trust this' in t.text(): t.send('\x1b[B'); t.pump(.4); t.send('\r'); t.pump(8, lambda t: '? for shortcuts' in t.text())
-    t.pump(2.5)  # mods finish loading a moment after the prompt shows
+    t.pump(float(os.environ.get('CANOPY_SETTLE', 2.5)))  # mods finish loading a moment after the prompt shows
     if 'Make auto mode' in t.text(): t.send('\x1b'); t.pump(1)
     return t
 def keys(t, *ks, gap=.12):

@@ -68,9 +68,13 @@ function mentionLines($: EngineInterface, name: string, range: { first: number; 
 }
 
 export function attachPaths($: EngineInterface, names: readonly string[]): void {
-  const text = names.map((name) => mention(name)).join(' ')
+  attachMentions($, names.map((name) => mention(name)), 'files')
+}
+
+export function attachMentions($: EngineInterface, mentions: readonly string[], noun: string): void {
+  const text = mentions.join(' ')
   addMention(text)
-  say($, names.length === 1 ? `Added ${text}` : `Added ${names.length} files`)
+  say($, mentions.length === 1 ? `Added ${text}` : `Added ${mentions.length} ${noun}`)
 }
 
 /** Attaches a file's whole change, for example when the file itself is gone. */

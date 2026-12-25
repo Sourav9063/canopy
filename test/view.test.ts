@@ -4,6 +4,8 @@ import { LineInput } from '../src/editor/line-input.ts'
 import { keyName } from '../src/app/keys.ts'
 import { mention, relativePath } from '../src/io/paths.ts'
 import { diffLines } from '../src/scm/diff.ts'
+import { parseMatches } from '../src/tree/text-search.ts'
+import { Vim } from '../src/editor/vim.ts'
 import { layoutDiff } from '../src/view/diff-layout.ts'
 
 const before = ['a', 'b', 'c', 'd', 'e', 'f']
@@ -47,4 +49,17 @@ test('the message box edits across lines', () => {
   assert.equal(input.text, 'first line!second')
   input.feed('C-w')
   assert.equal(input.text, 'first second')
+})
+
+test('text matches keep their place and drop a line that was cut off', () => {
+  const output = 'a b.ts\x00003\x00  Foo foo\nsrc/x.ts\x000012\x00foo\r\nsrc/y.ts\x00001'
+  assert.deepEqual(parseMatches(output, 'foo', true), { matches: [{ path: 'a b.ts', row: 2, col: 2, text: '  Foo foo' }, { path: 'src/x.ts', row: 11, col: 0, text: 'foo' }], isCut: true })
+  assert.equal(parseMatches('a\x00001\x00foo Foo\n', 'Foo', false).matches[0]?.col, 4)
+})
+
+test('n and N go around the matches of a search started from outside', () => {
+  const vim = new Vim(['foo', 'x', 'a foo Foo'])
+  vim.showMatch('foo', { row: 2, col: 2 })
+  const places = ['n', 'n', 'N', 'N'].map((key) => (vim.feed(key), `${vim.row}:${vim.col}`))
+  assert.deepEqual(places, ['2:6', '0:0', '2:6', '2:2'])
 })

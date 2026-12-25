@@ -36,7 +36,7 @@ export async function openChange($: EngineInterface, change: Change, near?: Diff
 async function openConflict($: EngineInterface, path: string): Promise<void> {
   if (!(await $.fs.exists(path))) throw new Error('One side deleted this file. Resolve it with git add or git rm.')
   const { lines } = parseText(await $.fs.read(path))
-  await openFile($, path, Math.max(0, lines.findIndex((line) => line.startsWith('<<<<<<<'))))
+  await openFile($, path, { row: Math.max(0, lines.findIndex((line) => line.startsWith('<<<<<<<'))) })
 }
 
 async function replaceView(view: DiffView): Promise<void> {

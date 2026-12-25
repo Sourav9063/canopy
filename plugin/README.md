@@ -19,6 +19,7 @@ At the prompt, press `Space Space` and then:
 | `e` | Files |
 | `s` | Source Control |
 | `f` | Find a file |
+| `t` | Search text |
 | `b` | Switch branch |
 | `r` | Replay of Claude's last edits |
 | `Space` | The last file |
@@ -31,7 +32,7 @@ Inside Canopy, `Space` is the leader key. `Space ?` lists every key.
 - **Search:** `/`, type, `Enter`. Then `j` `k` move through the matches, `a` adds, `m` marks, `Enter` opens and `Esc` goes back.
 - **File:** Vim motions, operators, text objects and visual modes. `Shift+Enter` adds the selected lines. `Space w` saves, `Space Esc` closes.
 - **Source Control:** `Enter` for a side-by-side diff, `s` to stage, `c` to write a message, `gc` to commit, `gp` to push, `x` to discard and `u` to undo that.
-- **Diff:** `s` stages the change under the cursor or only the selected lines. `]c` and `]f` go to the next change and file.
+- **Diff:** `s` stages the change under the cursor or only the selected lines. `n` and `N` go to the next and previous change, `]f` to the next file.
 - **Replay:** `n` and `p` step through Claude's edits.
 
 ## What Claude receives

@@ -12,16 +12,23 @@ import { showView } from './open.ts'
 const MAX_FILE_BYTES = 4 * 1024 * 1024
 const MAX_RECENT = 50
 
-export async function openFile($: EngineInterface, path: string, row?: number): Promise<void> {
+export type Place = { row: number; col?: number; /** Text to search for, starting at this place. */ query?: string }
+
+function goToPlace(vim: Vim, { row, col = 0, query }: Place): void {
+  if (query === undefined) vim.moveTo({ row, col })
+  else vim.showMatch(query, { row, col })
+}
+
+export async function openFile($: EngineInterface, path: string, place?: Place): Promise<void> {
   const known = app.view
   if (known?.kind === 'file' && known.path === path) {
-    if (row !== undefined) known.vim.moveTo({ row, col: 0 })
+    if (place) goToPlace(known.vim, place)
     return showView($, known)
   }
   const { text, version } = await readText($, path)
   const { lines, format } = parseText(text)
   const vim = new Vim(lines)
-  if (row !== undefined) vim.moveTo({ row, col: 0 })
+  if (place) goToPlace(vim, place)
   const view: FileView = { kind: 'file', path, vim, format, version, saved: vim.lines, color: coloredText(path), left: 0, isConflicted: false }
   app.lastPath = path
   const name = relativePath(app.cwd, path)

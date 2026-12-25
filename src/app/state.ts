@@ -60,8 +60,17 @@ export type Chip =
   | { kind: 'edit'; path: string; from: string; to: string }
   | { kind: 'text'; path: string; label: string; text: string }
 
-export type PickerItem = { label: string; detail: string; value: string; action: 'open' | 'switch' | 'track' | 'create' }
-export type Picker = { kind: 'files' | 'branches'; title: string; input: LineInput; items: PickerItem[]; cursor: number; top: number; /** The keys move through the results instead of typing. */ isListing: boolean; marks: Set<string> }
+export type PickerItem = {
+  label: string
+  detail: string
+  value: string
+  action: 'open' | 'switch' | 'track' | 'create'
+  /** Where a text match starts in the file, and how long it is. */
+  at?: { row: number; col: number; size: number }
+  /** The line of a text match; a file above its lines has none. */
+  line?: string
+}
+export type Picker = { kind: 'files' | 'branches' | 'text'; title: string; /** What a text search found, in words. */ summary: string; input: LineInput; items: PickerItem[]; cursor: number; top: number; /** The keys move through the results instead of typing. */ isListing: boolean; marks: Set<string> }
 
 export type Confirm = { question: string; onYes: () => void; onNo?: () => void }
 

@@ -1,10 +1,11 @@
 export const HELP = `Anywhere at the prompt: press Space twice, then
   e  files             s  Source Control     f  find a file
+  t  search text
   r  replay edits      b  switch branch      Space  last file
   x  drop the last attachment                ?  this page
 
 In every Canopy view, Space is the leader key
-  Space e / s / f / b / r   the same places as above
+  Space e / s / f / t / b / r  the same places as above
   Space p       back to the prompt, everything stays open
   Space Esc     close the open file or diff
   Space q       close Canopy
@@ -22,6 +23,8 @@ Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
   j k  n p      move                       Enter   open
   a             add @path                  m       mark several, then a
+  Text search lists the matching lines under each file. Enter opens the file
+  at the match, n and N go to the next and previous one, Space t back to the list
   Esc           back to the whole list, at the file you were on
 
 File
@@ -41,7 +44,7 @@ Source Control
   Space g  let Claude draft the message
 
 Diff
-  Tab  other side    ]c [c  change       ]f [f  file
+  Tab  other side    n N  change         ]f [f  file
   s  stage or unstage the change, or only the selected lines
   x  discard it      t  side by side or unified
   f  whole file or only changes          Enter  edit here     q  close

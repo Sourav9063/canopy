@@ -1282,6 +1282,14 @@ var Vim = class {
     this.dirtyFrom = 0;
     this.moveTo({ row: this.row, col: this.col });
   }
+  /** Starts a search from outside at one of its matches; `n` and `N` go on from there. */
+  showMatch(query, at) {
+    this.leaveVisual();
+    this.query = query;
+    this.isWholeWord = false;
+    this.isSearchBackward = false;
+    this.moveTo(at);
+  }
   moveTo(pos) {
     this.row = Math.max(0, Math.min(pos.row, this.lines.length - 1));
     this.col = Math.max(0, Math.min(pos.col, this.maxCol()));
@@ -11467,6 +11475,7 @@ var COLORS = {
   selectedRow: "#1d3a63",
   selection: "#1d4272",
   search: "#5c4813",
+  match: "#9e6a03",
   addedRow: "#0d2818",
   removedRow: "#2d1115",
   filler: "#21262d",
@@ -11739,16 +11748,20 @@ function unifyRows(rows) {
 // src/view/file.ts
 var MAX_FILE_BYTES = 4 * 1024 * 1024;
 var MAX_RECENT = 50;
-async function openFile($, path, row) {
+function goToPlace(vim, { row, col = 0, query }) {
+  if (query === void 0) vim.moveTo({ row, col });
+  else vim.showMatch(query, { row, col });
+}
+async function openFile($, path, place) {
   const known = app.view;
   if (known?.kind === "file" && known.path === path) {
-    if (row !== void 0) known.vim.moveTo({ row, col: 0 });
+    if (place) goToPlace(known.vim, place);
     return showView($, known);
   }
   const { text: text2, version } = await readText($, path);
   const { lines, format } = parseText(text2);
   const vim = new Vim(lines);
-  if (row !== void 0) vim.moveTo({ row, col: 0 });
+  if (place) goToPlace(vim, place);
   const view = { kind: "file", path, vim, format, version, saved: vim.lines, color: coloredText(path), left: 0, isConflicted: false };
   app.lastPath = path;
   const name = relativePath(app.cwd, path);
@@ -11856,7 +11869,7 @@ async function openChange($, change, near) {
 async function openConflict($, path) {
   if (!await $.fs.exists(path)) throw new Error("One side deleted this file. Resolve it with git add or git rm.");
   const { lines } = parseText(await $.fs.read(path));
-  await openFile($, path, Math.max(0, lines.findIndex((line) => line.startsWith("<<<<<<<"))));
+  await openFile($, path, { row: Math.max(0, lines.findIndex((line) => line.startsWith("<<<<<<<"))) });
 }
 async function replaceView(view) {
   app.view = view;
@@ -12262,9 +12275,12 @@ function mentionLines($, name, range) {
   say($, `Added ${text2}`);
 }
 function attachPaths($, names) {
-  const text2 = names.map((name) => mention(name)).join(" ");
+  attachMentions($, names.map((name) => mention(name)), "files");
+}
+function attachMentions($, mentions, noun) {
+  const text2 = mentions.join(" ");
   addMention(text2);
-  say($, names.length === 1 ? `Added ${text2}` : `Added ${names.length} files`);
+  say($, mentions.length === 1 ? `Added ${text2}` : `Added ${mentions.length} ${noun}`);
 }
 async function attachChange($, change) {
   const path = changePath(change);
@@ -12298,11 +12314,12 @@ ${mark2}`;
 // src/app/help.ts
 var HELP = `Anywhere at the prompt: press Space twice, then
   e  files             s  Source Control     f  find a file
+  t  search text
   r  replay edits      b  switch branch      Space  last file
   x  drop the last attachment                ?  this page
 
 In every Canopy view, Space is the leader key
-  Space e / s / f / b / r   the same places as above
+  Space e / s / f / t / b / r  the same places as above
   Space p       back to the prompt, everything stays open
   Space Esc     close the open file or diff
   Space q       close Canopy
@@ -12320,6 +12337,8 @@ Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
   j k  n p      move                       Enter   open
   a             add @path                  m       mark several, then a
+  Text search lists the matching lines under each file. Enter opens the file
+  at the match, n and N go to the next and previous one, Space t back to the list
   Esc           back to the whole list, at the file you were on
 
 File
@@ -12339,7 +12358,7 @@ Source Control
   Space g  let Claude draft the message
 
 Diff
-  Tab  other side    ]c [c  change       ]f [f  file
+  Tab  other side    n N  change         ]f [f  file
   s  stage or unstage the change, or only the selected lines
   x  discard it      t  side by side or unified
   f  whole file or only changes          Enter  edit here     q  close
@@ -12388,14 +12407,58 @@ function rankPaths(query, paths, recent, limit) {
   return scored.sort((a, b) => b.score - a.score || a.path.length - b.path.length).slice(0, limit).map((s) => s.path);
 }
 
+// src/tree/text-search.ts
+var MAX_MATCHES = 1e3;
+var MAX_MATCHES_PER_FILE = 100;
+var TIMEOUT_MS = 2e4;
+var NOTHING_FOUND = 1;
+function isCaseSensitive(query) {
+  return query !== query.toLowerCase();
+}
+async function searchText($, cwd, query, isRepo) {
+  const scope = isRepo ? ["--untracked"] : ["--no-index", "--exclude-standard"];
+  const args = ["grep", "-n", "-I", "-z", "-F", "--no-color", "--no-column", "--no-full-name", `--max-count=${MAX_MATCHES_PER_FILE}`, ...isCaseSensitive(query) ? [] : ["-i"], ...scope, "-e", query];
+  const result = await runGit($, args, { cwd, isBackground: true, timeoutMs: TIMEOUT_MS });
+  if (result.exitCode === NOTHING_FOUND) return { matches: [], isCut: false };
+  if (result.exitCode !== 0 && !result.isStdoutTruncated) throw new GitError(args, result);
+  return parseMatches(result.stdout, query, result.isStdoutTruncated === true);
+}
+function parseMatches(output, query, isTruncated) {
+  const lines = output.split("\n");
+  lines.pop();
+  const needle = isCaseSensitive(query) ? query : query.toLowerCase();
+  const matches2 = lines.slice(0, MAX_MATCHES).flatMap((line) => {
+    const [path, number2, ...rest] = line.split("\0");
+    const row = Number(number2) - 1;
+    if (!path || !Number.isInteger(row) || row < 0) return [];
+    const text2 = rest.join("\0").replace(/\r$/, "");
+    const at = (isCaseSensitive(query) ? text2 : text2.toLowerCase()).indexOf(needle);
+    return [{ path, row, col: Math.max(0, at), text: text2 }];
+  });
+  return { matches: matches2, isCut: isTruncated || lines.length > MAX_MATCHES };
+}
+
 // src/app/picker.ts
 var MAX_RESULTS = 200;
+var MIN_TEXT_QUERY = 2;
+var TYPING_PAUSE_MS = 150;
 var branches = [];
+var textSearches = 0;
+var textQuery = "";
 async function openFinder($) {
   await holdDraft($);
-  showPicker("files", "Open file");
+  showPicker($, "files", "Open file");
   await loadIndex($);
-  filterPicker();
+  filterPicker($);
+}
+async function openTextSearch($) {
+  await holdDraft($);
+  const { picker } = app;
+  if (picker?.kind !== "text") return showPicker($, "text", "Search text");
+  picker.isListing = app.focus !== "picker" && picker.items.length > 0;
+  if (app.focus !== "picker") app.pickerReturn = app.focus;
+  app.focus = "picker";
+  touch();
 }
 async function openBranches($) {
   const format = "%(refname)%00%(HEAD)%00%(committerdate:relative)%00%(subject)";
@@ -12413,17 +12476,64 @@ async function openBranches($) {
     return short === "HEAD" || locals.has(short) ? [] : [{ label: name, detail, value: name, action: "track" }];
   });
   await holdDraft($);
-  showPicker("branches", "Switch branch");
+  showPicker($, "branches", "Switch branch");
 }
-function showPicker(kind, title) {
-  app.picker = { kind, title, input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: /* @__PURE__ */ new Set() };
+function showPicker($, kind, title) {
+  app.picker = { kind, title, summary: "", input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: /* @__PURE__ */ new Set() };
   if (app.focus !== "picker") app.pickerReturn = app.focus;
   app.focus = "picker";
-  filterPicker();
+  filterPicker($);
 }
-function filterPicker() {
+function searchSoon($) {
+  const search = ++textSearches;
+  $.clock.after(TYPING_PAUSE_MS, () => {
+    if (search === textSearches) start($, findText($));
+  });
+}
+async function findText($) {
+  const { picker } = app;
+  if (picker?.kind !== "text") return;
+  const search = ++textSearches;
+  const query = picker.input.text;
+  if (query.trim().length < MIN_TEXT_QUERY) return listMatches(picker, query, [], "");
+  picker.summary = "searching\u2026";
+  touch();
+  const { matches: matches2, isCut } = await searchText($, app.cwd, query, app.scm.root !== void 0);
+  if (search !== textSearches || app.picker !== picker) return;
+  const files = new Set(matches2.map((match) => match.path)).size;
+  const count = `${matches2.length}${isCut ? "+" : ""} in ${files} ${files === 1 ? "file" : "files"}`;
+  listMatches(picker, query, matches2, matches2.length === 0 ? "no matches" : count);
+  if (matches2.length === 0) picker.isListing = false;
+  syncPrompt($);
+}
+function listMatches(picker, query, matches2, summary) {
+  textQuery = query;
+  picker.summary = summary;
+  picker.cursor = 0;
+  picker.top = 0;
+  picker.marks.clear();
+  const placeOf = ({ row, col }) => ({ row, col, size: query.length });
+  const byPath = Map.groupBy(matches2, (match) => match.path);
+  picker.items = [...byPath].flatMap(([path, found]) => {
+    const file = { label: baseName(path), detail: path.includes("/") ? dirName(path) : "", value: path, action: "open", at: placeOf(found[0]) };
+    return [file, ...found.map((match) => ({ label: String(match.row + 1), detail: "", value: path, action: "open", at: placeOf(match), line: match.text }))];
+  });
+  touch();
+}
+function enterResults($) {
   const { picker } = app;
   if (!picker) return;
+  const isOutdated = picker.kind === "text" && picker.input.text !== textQuery && picker.input.text.trim().length >= MIN_TEXT_QUERY;
+  picker.isListing = isOutdated || picker.items.length > 0;
+  if (isOutdated) {
+    picker.items = [];
+    start($, findText($));
+  }
+}
+function filterPicker($) {
+  const { picker } = app;
+  if (!picker) return;
+  if (picker.kind === "text") return searchSoon($);
   const query = picker.input.text;
   picker.cursor = 0;
   picker.top = 0;
@@ -12450,19 +12560,26 @@ function closePicker() {
 function acceptPicker($) {
   const item = app.picker?.items[app.picker.cursor];
   if (!item) return;
-  closePicker();
-  leaveFile($, () => {
-    const { action, value } = item;
-    if (action === "open") start($, openFile($, joinPath(app.cwd, value)));
-    else start($, switchBranch($, { name: value, action }));
-  });
+  const { action, value, at } = item;
+  const isTextSearch = app.picker?.kind === "text";
+  if (!isTextSearch) closePicker();
+  if (action !== "open") return leaveFile($, () => start($, switchBranch($, { name: value, action })));
+  const path = joinPath(app.cwd, value);
+  const open = () => start($, openFile($, path, at && { row: at.row, col: at.col, query: textQuery }));
+  if (app.view?.kind === "file" && app.view.path === path) open();
+  else leaveFile($, open);
 }
-function pickedPaths() {
+function markKey(item) {
+  return item.line === void 0 ? item.value : `${item.value}\0${item.label}`;
+}
+function pickedMentions() {
   const { picker } = app;
-  if (picker?.kind !== "files") return [];
-  const current = picker.items[picker.cursor]?.value;
-  if (picker.marks.size > 0) return [...picker.marks];
-  return current === void 0 ? [] : [current];
+  if (!picker || picker.kind === "branches") return [];
+  if (picker.kind === "files" && picker.marks.size > 0) return [...picker.marks].map((path) => mention(path));
+  const current = picker.items[picker.cursor];
+  const marked = picker.items.filter((item) => picker.marks.has(markKey(item)));
+  const picked = marked.length > 0 ? marked : current ? [current] : [];
+  return picked.map((item) => item.line === void 0 || !item.at ? mention(item.value) : mention(item.value, { first: item.at.row + 1, last: item.at.row + 1 }));
 }
 
 // src/app/control.ts
@@ -12504,7 +12621,7 @@ function answerConfirm(key2) {
 }
 async function focusOn($, focus) {
   if (focus !== "prompt" && !app.isDraftHeld) await holdDraft($);
-  if (app.focus === "picker") closePicker();
+  if (app.picker && (app.picker.kind !== "text" || focus === "files")) closePicker();
   app.prefix = "";
   app.hasLeader = false;
   app.focus = focus === "view" && !app.view ? "prompt" : focus;
@@ -12523,6 +12640,7 @@ async function openSidebar($) {
   app.sidebarSeat = opened.isPlaced ? "pane" : "band";
 }
 function toPrompt() {
+  if (app.picker && app.picker.kind !== "text") app.picker = void 0;
   app.focus = "prompt";
   return true;
 }
@@ -12535,6 +12653,8 @@ function runLeader($, key2) {
       return start($, focusOn($, "scm"));
     case "f":
       return start($, Promise.all([openFinder($), openSidebar($)]));
+    case "t":
+      return start($, Promise.all([openTextSearch($), openSidebar($)]));
     case "b":
       return start($, Promise.all([openBranches($), openSidebar($)]));
     case "r":
@@ -12635,7 +12755,7 @@ function activeInput() {
   return void 0;
 }
 function afterTyping($) {
-  if (app.focus === "picker") filterPicker();
+  if (app.focus === "picker") filterPicker($);
   if (app.focus === "files" && app.tree.search) searchTree(app.tree.search.text);
   if (app.focus === "scm" && app.scm.search) {
     app.scm.query = app.scm.search.text;
@@ -12701,7 +12821,7 @@ function pickerKey($, key2) {
       return true;
     case "Enter":
     case "Tab":
-      picker.isListing = picker.items.length > 0;
+      enterResults($);
       return true;
     case "Down":
     case "C-n":
@@ -12716,12 +12836,12 @@ function pickerKey($, key2) {
       return true;
   }
   if (!picker.input.feed(key2)) return false;
-  filterPicker();
+  filterPicker($);
   return true;
 }
 function addPicked($) {
-  const paths = pickedPaths();
-  if (paths.length > 0) attachPaths($, paths);
+  const mentions = pickedMentions();
+  if (mentions.length > 0) attachMentions($, mentions, app.picker?.kind === "text" ? "places" : "files");
   app.picker?.marks.clear();
 }
 function pickerListKey($, key2) {
@@ -12747,7 +12867,7 @@ function pickerListKey($, key2) {
       return true;
     case "m": {
       const item = picker.items[picker.cursor];
-      if (item && picker.kind === "files") toggle(picker.marks, item.value);
+      if (item && picker.kind !== "branches") toggle(picker.marks, markKey(item));
       picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1);
       return true;
     }
@@ -12756,8 +12876,12 @@ function pickerListKey($, key2) {
     case "Right":
       acceptPicker($);
       return true;
-    case "Tab":
     case "/":
+      picker.input = new LineInput();
+      picker.isListing = false;
+      filterPicker($);
+      return true;
+    case "Tab":
     case "i":
       picker.isListing = false;
       return true;
@@ -13191,6 +13315,14 @@ function diffKey($, view, key2) {
     case "Tab":
       switchSide(view, 1 - view.side);
       return true;
+    case "n":
+    case "N":
+      if (activeVim(view).query !== "") return false;
+      bracketKey($, view, "c", key2 === "n" ? 1 : -1);
+      return true;
+    case "Esc":
+      for (const vim of view.vims) vim.query = "";
+      return false;
     case "s":
       start($, toggleStaged($, view));
       return true;
@@ -13218,7 +13350,7 @@ function diffKey($, view, key2) {
 function editHere($, view) {
   const row = view.vims[view.side].row;
   const line = view.meta.slice(row).find((m) => m.new !== void 0)?.new ?? 0;
-  start($, openFile($, view.path, line));
+  start($, openFile($, view.path, { row: line }));
 }
 function replayKey($, view, key2) {
   const vim = activeVim(view);
@@ -13404,8 +13536,8 @@ function boxed(row, color) {
 
 // src/ui/sidebar-frame.ts
 var sidebarZones = [];
-var MIN_ROWS_FOR_BOTH = 23;
-var MIN_SCM_ROWS = 10;
+var MIN_ROWS_FOR_BOTH = 22;
+var MIN_SCM_ROWS = 9;
 var MAX_MESSAGE_ROWS = 5;
 var LETTER_COLORS = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, "!": COLORS.removed };
 var lastSection = "files";
@@ -13442,7 +13574,7 @@ function sidebarRows(width, height) {
     if (lastSection === "scm") addScm(rows, width, room);
     else addTop(rows, width, room);
   } else {
-    const wanted = 5 + messageRows(width - 2).length + scmRows().length;
+    const wanted = 4 + messageRows(width - 2).length + scmRows().length;
     const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === "scm" ? 0.6 : 0.45))));
     addTop(rows, width, room - scmHeight);
     addScm(rows, width, scmHeight);
@@ -13565,18 +13697,43 @@ function fileRow(row, isCursor, isFocused, width) {
 function addPicker(rows, width, height) {
   const { picker } = app;
   if (!picker) return;
+  const isFocused = app.focus === "picker";
   const marked = picker.marks.size > 0 ? `${picker.marks.size} marked  ` : "";
-  const section = { title: picker.title, detail: muted(marked + positionIn(picker.cursor, picker.items.length)), hint: hintFor("picker"), isFocused: true };
+  const section = { title: picker.title, detail: muted(marked + (picker.kind === "text" ? picker.summary : positionIn(picker.cursor, picker.items.length))), hint: hintFor("picker"), isFocused };
   addSection(rows, width, height, section, (body3, inner, bodyHeight) => {
-    addSearch(body3, " > ", picker.input.text, picker.isListing ? void 0 : picker.input, inner);
+    addSearch(body3, " > ", picker.input.text, picker.isListing || !isFocused ? void 0 : picker.input, inner);
     const listHeight = Math.max(1, bodyHeight - body3.length);
     picker.top = scrollTop(picker.top, picker.cursor, picker.items.length, listHeight);
     addList(body3, picker.items, picker.top, listHeight, inner, "picker", (item, index) => {
       const isCursor = index === picker.cursor;
-      const sign = picker.marks.has(item.value) ? ["\u2713", COLORS.added] : [isCursor ? "\u276F" : " ", COLORS.link];
+      const sign = picker.marks.has(markKey(item)) ? ["\u2713", COLORS.added] : [isCursor ? "\u276F" : " ", COLORS.link];
+      if (picker.kind === "text") return textRow(item, sign, inner, rowBackground(isCursor, isFocused));
       return fitRuns([sign, [" ", COLORS.text], [clean(item.label), item.action === "create" ? COLORS.added : COLORS.text], [`  ${clean(item.detail)}`, COLORS.muted]], inner, rowBackground(isCursor, true));
     });
   });
+}
+function textRow(item, sign, width, background) {
+  const path = joinPath(app.cwd, item.value);
+  if (item.line === void 0 || !item.at) {
+    return twoEnds([sign, [" ", COLORS.text], [clean(item.label), nameColor(path), void 0, true], [`  ${clean(item.detail)}`, COLORS.muted]], [letterRun(path)], width, background);
+  }
+  const number2 = `${item.label.padStart(4)} `;
+  const room = width - 2 - widthOf(number2);
+  const { col, size } = item.at;
+  const end = col + size;
+  const line = item.line.replaceAll("	", " ");
+  const indent = line.length - line.trimStart().length;
+  const isInSight = end - indent <= room;
+  const from = isInSight ? Math.min(indent, col) : Math.max(0, Math.min(col, col - Math.floor((room - size) / 2)));
+  return fitRuns([
+    sign,
+    [" ", COLORS.text],
+    [number2, COLORS.lineNumber],
+    [isInSight ? "" : "\u2026", COLORS.muted],
+    [clean(line.slice(from, col)), COLORS.muted],
+    [clean(line.slice(col, end)), COLORS.bright, COLORS.search],
+    [clean(line.slice(end, end + room)), COLORS.muted]
+  ], width, background);
 }
 function addScm(rows, width, height) {
   const end = rows.length + height;
@@ -13595,7 +13752,7 @@ function addCommit(rows, width) {
     sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "commit" } });
     rows.push(boxed(row, color));
   }
-  rows.push(boxed(fitRuns([], width - 2, COLORS.background), color), edgeRow(BOTTOM, buttonRuns(width, rows.length + 1, color), [], width, color));
+  rows.push(edgeRow(BOTTOM, buttonRuns(width, rows.length, color), [], width, color));
 }
 function branchRun(room) {
   const { status, button } = app.scm;
@@ -13700,10 +13857,10 @@ function wrap(text2, color, width) {
 }
 function hintFor(section) {
   if (app.focus !== section) {
-    const key2 = section === "files" ? "e" : "s";
+    const key2 = section === "files" ? "e" : section === "picker" ? "t" : "s";
     return muted(app.focus === "prompt" ? `Spc Spc ${key2}` : `Spc ${key2}`);
   }
-  if (app.hasLeader) return [[" Space ", COLORS.link, void 0, true], ["e s f b r p  a add  Esc ", COLORS.text]];
+  if (app.hasLeader) return [[" Space ", COLORS.link, void 0, true], ["e s f t b r p  a add  Esc ", COLORS.text]];
   return muted(keysOf(section));
 }
 var RESULT_KEYS = "j k move  a add  m mark  Esc";
@@ -13720,7 +13877,7 @@ function keysOf(section) {
       return scm.button === void 0 ? "Enter to buttons  S-Enter line" : "Enter press  Tab next  Esc";
     case "picker":
       if (!picker?.isListing) return TYPING_KEYS;
-      return picker.kind === "files" ? RESULT_KEYS : "j k move  Enter switch  Esc";
+      return picker.kind !== "branches" ? RESULT_KEYS : "j k move  Enter switch  Esc";
   }
 }
 
@@ -13955,7 +14112,10 @@ function searchMarks(vim, row) {
   const isExact = query !== query.toLowerCase();
   const line = isExact ? vim.lines[row] : vim.lines[row].toLowerCase();
   const marks = [];
-  for (let at = line.indexOf(query); at >= 0; at = line.indexOf(query, at + query.length)) marks.push({ start: at, end: at + query.length, background: COLORS.search });
+  for (let at = line.indexOf(query); at >= 0; at = line.indexOf(query, at + query.length)) {
+    const isCurrent = row === vim.row && at === vim.col;
+    marks.push({ start: at, end: at + query.length, background: isCurrent ? COLORS.match : COLORS.search });
+  }
   return marks;
 }
 var MODES = {
@@ -13989,7 +14149,7 @@ function selectionSize(vim) {
 }
 function leaderHints(view) {
   const own4 = view.kind === "file" ? "w save  a add file  d/u half page  " : "";
-  return `${own4}Esc close  e files  s source control  f find  r replay  p prompt  ? keys`;
+  return `${own4}Esc close  e files  s source control  f find  t text  r replay  p prompt  ? keys`;
 }
 function hints(view, vim) {
   if (vim.mode === "insert") return "Esc stop typing";
@@ -13997,7 +14157,7 @@ function hints(view, vim) {
   if (view.kind === "text") return "q close";
   if (view.kind === "file") return "S-Enter add  Spc w save  Spc Esc close";
   if (view.source.type === "replay") return "n next  p prev  P play  Enter open  S-Enter add  q close";
-  return `${view.source.change.section === "staged" ? "s unstage" : "s stage  x discard"}  ]c change  ]f file  Enter edit  q close`;
+  return `${view.source.change.section === "staged" ? "s unstage" : "s stage  x discard"}  n change  ]f file  Enter edit  q close`;
 }
 
 // src/register.ts
@@ -14011,7 +14171,7 @@ var LEADER_MS = 400;
 var KEY_REPEAT_MS = 60;
 var MAX_BURST = 40;
 var BAND_ROWS = 18;
-var LEADER_KEYS = "esfbrx? ";
+var LEADER_KEYS = "esftbrx? ";
 var sidebarSize = { width: 36, height: 20, isDocked: false };
 var sent = { [VIEW]: 0, [SIDEBAR]: 0, [EDGE_TOP]: 0, [EDGE_BOTTOM]: 0 };
 var hasUnderlay = false;
@@ -14172,6 +14332,7 @@ function register(on, options) {
     const result = await next(e);
     if (e.id !== PANE_ID2 || app.sidebarSeat === "band") return result;
     app.isSidebarOpen = false;
+    app.picker = void 0;
     sidebarSize.isDocked = false;
     $.ui.invalidate("ui.render");
     if (app.focus !== "view") app.focus = "prompt";
@@ -14247,7 +14408,7 @@ async function isLeaderKey($, e) {
   return lead($, key2, known.text, known.cursor);
 }
 function leadFromBurst($, e) {
-  const key2 = /^ {2}([esfbrx?])$/.exec(e.inputText)?.[1];
+  const key2 = /^ {2}([esftbrx?])$/.exec(e.inputText)?.[1];
   if (key2 === void 0 || e.start !== e.end || !lead($, key2, e.text, e.cursor)) return void 0;
   return { text: e.text, cursor: e.cursor };
 }

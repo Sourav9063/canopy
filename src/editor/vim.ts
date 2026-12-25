@@ -80,6 +80,15 @@ export class Vim {
     this.moveTo({ row: this.row, col: this.col })
   }
 
+  /** Starts a search from outside at one of its matches; `n` and `N` go on from there. */
+  showMatch(query: string, at: Pos): void {
+    this.leaveVisual()
+    this.query = query
+    this.isWholeWord = false
+    this.isSearchBackward = false
+    this.moveTo(at)
+  }
+
   moveTo(pos: Pos): void {
     this.row = Math.max(0, Math.min(pos.row, this.lines.length - 1))
     this.col = Math.max(0, Math.min(pos.col, this.maxCol()))

@@ -265,7 +265,10 @@ function searchMarks(vim: Vim, row: number): Mark[] {
   const isExact = query !== query.toLowerCase()
   const line = isExact ? vim.lines[row]! : vim.lines[row]!.toLowerCase()
   const marks: Mark[] = []
-  for (let at = line.indexOf(query); at >= 0; at = line.indexOf(query, at + query.length)) marks.push({ start: at, end: at + query.length, background: COLORS.search })
+  for (let at = line.indexOf(query); at >= 0; at = line.indexOf(query, at + query.length)) {
+    const isCurrent = row === vim.row && at === vim.col
+    marks.push({ start: at, end: at + query.length, background: isCurrent ? COLORS.match : COLORS.search })
+  }
   return marks
 }
 
@@ -301,7 +304,7 @@ function selectionSize(vim: Vim): string {
 
 function leaderHints(view: View): string {
   const own = view.kind === 'file' ? 'w save  a add file  d/u half page  ' : ''
-  return `${own}Esc close  e files  s source control  f find  r replay  p prompt  ? keys`
+  return `${own}Esc close  e files  s source control  f find  t text  r replay  p prompt  ? keys`
 }
 
 function hints(view: View, vim: Vim): string {
@@ -310,5 +313,5 @@ function hints(view: View, vim: Vim): string {
   if (view.kind === 'text') return 'q close'
   if (view.kind === 'file') return 'S-Enter add  Spc w save  Spc Esc close'
   if (view.source.type === 'replay') return 'n next  p prev  P play  Enter open  S-Enter add  q close'
-  return `${view.source.change.section === 'staged' ? 's unstage' : 's stage  x discard'}  ]c change  ]f file  Enter edit  q close`
+  return `${view.source.change.section === 'staged' ? 's unstage' : 's stage  x discard'}  n change  ]f file  Enter edit  q close`
 }

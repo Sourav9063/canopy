@@ -11,11 +11,11 @@ import { closeView, placeRow, showView } from '../view/open.ts'
 import { outdateColors } from '../io/highlight.ts'
 import { LineInput } from '../editor/line-input.ts'
 import { Vim } from '../editor/vim.ts'
-import { attachChange, attachPaths, attachSelection } from './attach.ts'
+import { attachChange, attachMentions, attachPaths, attachSelection } from './attach.ts'
 import { ask, say, start } from './feedback.ts'
 import { holdDraft } from './prompt-box.ts'
 import { HELP } from './help.ts'
-import { acceptPicker, closePicker, filterPicker, openBranches, openFinder, pickedPaths } from './picker.ts'
+import { acceptPicker, closePicker, enterResults, filterPicker, markKey, openBranches, openFinder, openTextSearch, pickedMentions } from './picker.ts'
 import { activeVim, app, isTyping, touch, type DiffView, type EngineInterface, type FileView, type Focus, type View } from './state.ts'
 
 const PANE_ID = 'canopy'
@@ -66,7 +66,8 @@ function answerConfirm(key: string): boolean {
 export async function focusOn($: EngineInterface, focus: Focus): Promise<void> {
   // Held already after the leader keys: then nothing is awaited, and the next key finds the new focus
   if (focus !== 'prompt' && !app.isDraftHeld) await holdDraft($)
-  if (app.focus === 'picker') closePicker()
+  // Text matches stay listed beside the file they opened, until the tree is wanted back
+  if (app.picker && (app.picker.kind !== 'text' || focus === 'files')) closePicker()
   app.prefix = ''
   app.hasLeader = false
   app.focus = focus === 'view' && !app.view ? 'prompt' : focus
@@ -87,6 +88,7 @@ export async function openSidebar($: EngineInterface): Promise<void> {
 }
 
 function toPrompt(): boolean {
+  if (app.picker && app.picker.kind !== 'text') app.picker = undefined
   app.focus = 'prompt'
   return true
 }
@@ -98,6 +100,7 @@ export function runLeader($: EngineInterface, key: string): void {
     case 'e': return start($, focusOn($, 'files'))
     case 's': return start($, focusOn($, 'scm'))
     case 'f': return start($, Promise.all([openFinder($), openSidebar($)]))
+    case 't': return start($, Promise.all([openTextSearch($), openSidebar($)]))
     case 'b': return start($, Promise.all([openBranches($), openSidebar($)]))
     case 'r': return leaveFile($, () => start($, openReplay($)))
     case ' ': return start($, returnToFile($))
@@ -198,7 +201,7 @@ function activeInput(): LineInput | undefined {
 }
 
 function afterTyping($: EngineInterface): void {
-  if (app.focus === 'picker') filterPicker()
+  if (app.focus === 'picker') filterPicker($)
   if (app.focus === 'files' && app.tree.search) searchTree(app.tree.search.text)
   if (app.focus === 'scm' && app.scm.search) {
     app.scm.query = app.scm.search.text
@@ -266,20 +269,20 @@ function pickerKey($: EngineInterface, key: string): boolean {
   switch (key) {
     case 'Esc': closePicker(); return true
     case 'Enter': case 'Tab':
-      picker.isListing = picker.items.length > 0
+      enterResults($)
       return true
     case 'Down': case 'C-n': picker.cursor = Math.min(last, picker.cursor + 1); return true
     case 'Up': case 'C-p': picker.cursor = Math.max(0, picker.cursor - 1); return true
     case 'S-Enter': addPicked($); return true
   }
   if (!picker.input.feed(key)) return false
-  filterPicker()
+  filterPicker($)
   return true
 }
 
 function addPicked($: EngineInterface): void {
-  const paths = pickedPaths()
-  if (paths.length > 0) attachPaths($, paths)
+  const mentions = pickedMentions()
+  if (mentions.length > 0) attachMentions($, mentions, app.picker?.kind === 'text' ? 'places' : 'files')
   app.picker?.marks.clear()
 }
 
@@ -299,12 +302,17 @@ function pickerListKey($: EngineInterface, key: string): boolean {
     case 'a': case 'S-Enter': addPicked($); return true
     case 'm': {
       const item = picker.items[picker.cursor]
-      if (item && picker.kind === 'files') toggle(picker.marks, item.value)
+      if (item && picker.kind !== 'branches') toggle(picker.marks, markKey(item))
       picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1)
       return true
     }
     case 'Enter': case 'l': case 'Right': acceptPicker($); return true
-    case 'Tab': case '/': case 'i': picker.isListing = false; return true
+    case '/':
+      picker.input = new LineInput()
+      picker.isListing = false
+      filterPicker($)
+      return true
+    case 'Tab': case 'i': picker.isListing = false; return true
     case 'Esc':
       if (picker.marks.size > 0) picker.marks.clear()
       else closePicker()
@@ -660,6 +668,14 @@ function windowKey($: EngineInterface, view: View, key: string): void {
 function diffKey($: EngineInterface, view: DiffView, key: string): boolean {
   switch (key) {
     case 'Tab': switchSide(view, 1 - view.side); return true
+    case 'n': case 'N':
+      // During a search these keys go through its matches, until Esc ends it
+      if (activeVim(view).query !== '') return false
+      bracketKey($, view, 'c', key === 'n' ? 1 : -1)
+      return true
+    case 'Esc':
+      for (const vim of view.vims) vim.query = ''
+      return false
     case 's': start($, toggleStaged($, view)); return true
     case 'x':
       if (view.source.type === 'change' && view.source.change.section !== 'changes') say($, 'Unstage it first with s, then discard')
@@ -676,7 +692,7 @@ function diffKey($: EngineInterface, view: DiffView, key: string): boolean {
 function editHere($: EngineInterface, view: DiffView): void {
   const row = view.vims[view.side]!.row
   const line = view.meta.slice(row).find((m) => m.new !== undefined)?.new ?? 0
-  start($, openFile($, view.path, line))
+  start($, openFile($, view.path, { row: line }))
 }
 
 function replayKey($: EngineInterface, view: DiffView, key: string): boolean {

@@ -26,5 +26,6 @@ try:
     keys(t, 'why '); keys(t, ' ', ' ', 'e'); t.pump(1.2); keys(t, *'/sess', gap=.1); keys(t, '\r', '\r'); t.pump(2); keys(t, ' ', 'e', '\x1b'); t.pump(.5); keys(t, ' ', ' '); t.pump(.6); keys(t, 'j', 'w', 'v', 'j', 'e'); t.pump(.4); shot(t, 'editor')
     keys(t, '\x1b', ' ', 'e', *'/.ts', gap=.1); keys(t, '\r', 'm', 'm'); t.pump(.4); shot(t, 'search'); keys(t, 'm', 'k', 'm', '\x1b', '\x1b')
     keys(t, ' ', 's'); t.pump(.4); keys(t, *'/sess', '\r', '\r'); t.pump(1.5); shot(t, 'diff'); keys(t, 'q', ' ', 's', 'c', *'Reject missing sessions'); t.pump(.3); shot(t, 'source-control', left=121); keys(t, '\x1b', ' ', '\x1b', '\x1b'); t.pump(.5)
+    keys(t, ' ', ' ', 't'); t.pump(.6); keys(t, *'session', gap=.1); t.pump(1.2); keys(t, '\r', 'j', 'j', '\r'); t.pump(1.5); shot(t, 'text-search'); keys(t, ' ', 't', '\x1b', ' ', '\x1b', ' ', 'p'); t.pump(.5)
     keys(t, 'RUNEDITS'); t.pump(.4); keys(t, '\r'); t.pump(8, lambda t: '▶ 1' in t.text()); keys(t, ' ', ' ', 'r'); t.pump(1.5); shot(t, 'replay')
 finally: t.close(); shutil.rmtree(base, ignore_errors=True)

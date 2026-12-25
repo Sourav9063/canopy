@@ -1,4 +1,5 @@
-import { app, type Focus, type TreeRow } from '../app/state.ts'
+import { markKey } from '../app/picker.ts'
+import { app, type Focus, type PickerItem, type TreeRow } from '../app/state.ts'
 import { baseName, dirName, joinPath } from '../io/paths.ts'
 import { SECTIONS, scmRows, type ScmRow } from '../scm/rows.ts'
 import type { Section } from '../scm/status.ts'
@@ -11,8 +12,8 @@ export type Zone = { y: number; from: number; to: number; action: ZoneAction }
 /** What a click on the last drawn sidebar means. */
 export const sidebarZones: Zone[] = []
 
-const MIN_ROWS_FOR_BOTH = 23
-const MIN_SCM_ROWS = 10
+const MIN_ROWS_FOR_BOTH = 22
+const MIN_SCM_ROWS = 9
 const MAX_MESSAGE_ROWS = 5
 const LETTER_COLORS: Record<string, string> = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, '!': COLORS.removed }
 
@@ -61,7 +62,7 @@ export function sidebarRows(width: number, height: number): Run[][] {
     if (lastSection === 'scm') addScm(rows, width, room)
     else addTop(rows, width, room)
   } else {
-    const wanted = 5 + messageRows(width - 2).length + scmRows().length
+    const wanted = 4 + messageRows(width - 2).length + scmRows().length
     const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === 'scm' ? 0.6 : 0.45))))
     addTop(rows, width, room - scmHeight)
     addScm(rows, width, scmHeight)
@@ -213,18 +214,40 @@ function fileRow(row: TreeRow, isCursor: boolean, isFocused: boolean, width: num
 function addPicker(rows: Run[][], width: number, height: number): void {
   const { picker } = app
   if (!picker) return
+  const isFocused = app.focus === 'picker'
   const marked = picker.marks.size > 0 ? `${picker.marks.size} marked  ` : ''
-  const section = { title: picker.title, detail: muted(marked + positionIn(picker.cursor, picker.items.length)), hint: hintFor('picker'), isFocused: true }
+  const section = { title: picker.title, detail: muted(marked + (picker.kind === 'text' ? picker.summary : positionIn(picker.cursor, picker.items.length))), hint: hintFor('picker'), isFocused }
   addSection(rows, width, height, section, (body, inner, bodyHeight) => {
-    addSearch(body, ' > ', picker.input.text, picker.isListing ? undefined : picker.input, inner)
+    addSearch(body, ' > ', picker.input.text, picker.isListing || !isFocused ? undefined : picker.input, inner)
     const listHeight = Math.max(1, bodyHeight - body.length)
     picker.top = scrollTop(picker.top, picker.cursor, picker.items.length, listHeight)
     addList(body, picker.items, picker.top, listHeight, inner, 'picker', (item, index) => {
       const isCursor = index === picker.cursor
-      const sign: Run = picker.marks.has(item.value) ? ['✓', COLORS.added] : [isCursor ? '❯' : ' ', COLORS.link]
+      const sign: Run = picker.marks.has(markKey(item)) ? ['✓', COLORS.added] : [isCursor ? '❯' : ' ', COLORS.link]
+      if (picker.kind === 'text') return textRow(item, sign, inner, rowBackground(isCursor, isFocused))
       return fitRuns([sign, [' ', COLORS.text], [clean(item.label), item.action === 'create' ? COLORS.added : COLORS.text], [`  ${clean(item.detail)}`, COLORS.muted]], inner, rowBackground(isCursor, true))
     })
   })
+}
+
+/** A file with text matches, or one of its lines with the match kept in sight. */
+function textRow(item: PickerItem, sign: Run, width: number, background: string): Run[] {
+  const path = joinPath(app.cwd, item.value)
+  if (item.line === undefined || !item.at) {
+    return twoEnds([sign, [' ', COLORS.text], [clean(item.label), nameColor(path), undefined, true], [`  ${clean(item.detail)}`, COLORS.muted]], [letterRun(path)], width, background)
+  }
+  const number = `${item.label.padStart(4)} `
+  const room = width - 2 - widthOf(number)
+  const { col, size } = item.at
+  const end = col + size
+  const line = item.line.replaceAll('\t', ' ')
+  const indent = line.length - line.trimStart().length
+  const isInSight = end - indent <= room
+  const from = isInSight ? Math.min(indent, col) : Math.max(0, Math.min(col, col - Math.floor((room - size) / 2)))
+  return fitRuns([
+    sign, [' ', COLORS.text], [number, COLORS.lineNumber], [isInSight ? '' : '…', COLORS.muted],
+    [clean(line.slice(from, col)), COLORS.muted], [clean(line.slice(col, end)), COLORS.bright, COLORS.search], [clean(line.slice(end, end + room)), COLORS.muted],
+  ], width, background)
 }
 
 // ---- Source Control ----
@@ -248,7 +271,7 @@ function addCommit(rows: Run[][], width: number): void {
     sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: 'focus', focus: 'commit' } })
     rows.push(boxed(row, color))
   }
-  rows.push(boxed(fitRuns([], width - 2, COLORS.background), color), edgeRow(BOTTOM, buttonRuns(width, rows.length + 1, color), [], width, color))
+  rows.push(edgeRow(BOTTOM, buttonRuns(width, rows.length, color), [], width, color))
 }
 
 function branchRun(room: number): Run {
@@ -372,10 +395,10 @@ type SidebarFocus = 'files' | 'scm' | 'commit' | 'picker'
 /** The keys of the box in use, or the ones that lead to it. */
 function hintFor(section: SidebarFocus): Run[] {
   if (app.focus !== section) {
-    const key = section === 'files' ? 'e' : 's'
+    const key = section === 'files' ? 'e' : section === 'picker' ? 't' : 's'
     return muted(app.focus === 'prompt' ? `Spc Spc ${key}` : `Spc ${key}`)
   }
-  if (app.hasLeader) return [[' Space ', COLORS.link, undefined, true], ['e s f b r p  a add  Esc ', COLORS.text]]
+  if (app.hasLeader) return [[' Space ', COLORS.link, undefined, true], ['e s f t b r p  a add  Esc ', COLORS.text]]
   return muted(keysOf(section))
 }
 
@@ -392,6 +415,6 @@ function keysOf(section: SidebarFocus): string {
     case 'commit': return scm.button === undefined ? 'Enter to buttons  S-Enter line' : 'Enter press  Tab next  Esc'
     case 'picker':
       if (!picker?.isListing) return TYPING_KEYS
-      return picker.kind === 'files' ? RESULT_KEYS : 'j k move  Enter switch  Esc'
+      return picker.kind !== 'branches' ? RESULT_KEYS : 'j k move  Enter switch  Esc'
   }
 }

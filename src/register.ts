@@ -31,7 +31,7 @@ const KEY_REPEAT_MS = 60
 /** Longer text at a command prompt is a paste, not a burst of keys. */
 const MAX_BURST = 40
 const BAND_ROWS = 18
-const LEADER_KEYS = 'esfbrx? '
+const LEADER_KEYS = 'esftbrx? '
 
 const sidebarSize = { width: 36, height: 20, isDocked: false }
 /** Version each drawing last received. */
@@ -209,6 +209,7 @@ export function register(on: On, options: PluginOptions): void {
     const result = await next(e)
     if (e.id !== PANE_ID || app.sidebarSeat === 'band') return result
     app.isSidebarOpen = false
+    app.picker = undefined
     sidebarSize.isDocked = false
     $.ui.invalidate('ui.render')
     if (app.focus !== 'view') app.focus = 'prompt'
@@ -297,7 +298,7 @@ async function isLeaderKey($: EngineInterface, e: ClientKeyEvent): Promise<boole
 
 /** The same keys typed fast enough to arrive as one edit. */
 function leadFromBurst($: EngineInterface, e: PromptEditInput): PromptEditResult | undefined {
-  const key = /^ {2}([esfbrx?])$/.exec(e.inputText)?.[1]
+  const key = /^ {2}([esftbrx?])$/.exec(e.inputText)?.[1]
   if (key === undefined || e.start !== e.end || !lead($, key, e.text, e.cursor)) return undefined
   return { text: e.text, cursor: e.cursor }
 }
