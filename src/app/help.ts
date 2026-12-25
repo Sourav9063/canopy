@@ -18,7 +18,7 @@ Files
   ]g [g         next, previous changed file
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
 
-Search results, in Files, Source Control and the file finder
+Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
   j k  n p      move                       Enter   open
   a             add @path                  m       mark several, then a

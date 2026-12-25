@@ -11,8 +11,8 @@ export type Zone = { y: number; from: number; to: number; action: ZoneAction }
 /** What a click on the last drawn sidebar means. */
 export const sidebarZones: Zone[] = []
 
-const MIN_ROWS_FOR_BOTH = 24
-const MIN_SCM_ROWS = 11
+const MIN_ROWS_FOR_BOTH = 23
+const MIN_SCM_ROWS = 10
 const MAX_MESSAGE_ROWS = 5
 const LETTER_COLORS: Record<string, string> = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, '!': COLORS.removed }
 
@@ -61,7 +61,7 @@ export function sidebarRows(width: number, height: number): Run[][] {
     if (lastSection === 'scm') addScm(rows, width, room)
     else addTop(rows, width, room)
   } else {
-    const wanted = 6 + messageRows(width - 2).length + scmRows().length
+    const wanted = 5 + messageRows(width - 2).length + scmRows().length
     const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === 'scm' ? 0.6 : 0.45))))
     addTop(rows, width, room - scmHeight)
     addScm(rows, width, scmHeight)
@@ -235,7 +235,7 @@ function addScm(rows: Run[][], width: number, height: number): void {
   addChanges(rows, width, end - rows.length)
 }
 
-/** The message with the branch in the top border and the buttons standing on the bottom one. */
+/** The message with the branch in the top border and the buttons in the bottom one. */
 function addCommit(rows: Run[][], width: number): void {
   const isFocused = app.focus === 'commit'
   const color = isFocused ? COLORS.focus : COLORS.border
@@ -248,10 +248,7 @@ function addCommit(rows: Run[][], width: number): void {
     sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: 'focus', focus: 'commit' } })
     rows.push(boxed(row, color))
   }
-  const buttons = commitButtons(width, rows.length, color)
-  rows.push(boxed(fitRuns([[' ', COLORS.text], ...buttons.top], width - 2, COLORS.background), color))
-  rows.push(boxed(fitRuns([[' ', COLORS.text], ...buttons.middle], width - 2, COLORS.background), color))
-  rows.push(edgeRow(BOTTOM, buttons.bottom, [], width, color))
+  rows.push(boxed(fitRuns([], width - 2, COLORS.background), color), edgeRow(BOTTOM, buttonRuns(width, rows.length + 1, color), [], width, color))
 }
 
 function branchRun(room: number): Run {
@@ -265,31 +262,24 @@ function branchRun(room: number): Run {
   return [before + shown + after, isFocused ? COLORS.bright : COLORS.link, isFocused ? COLORS.focus : undefined]
 }
 
-/** Outlined buttons, three rows tall, whose lower edge is the box's own border. */
-function commitButtons(width: number, y: number, lineColor: string): { top: Run[]; middle: Run[]; bottom: Run[] } {
+/** Commit, and Push or Publish Branch, set into the box's border as its titles are. */
+function buttonRuns(width: number, y: number, lineColor: string): Run[] {
+  const { status, button } = app.scm
   const isTight = width < 35
-  const top: Run[] = []
-  const middle: Run[] = []
-  const bottom: Run[] = []
+  const isNew = status?.upstream === undefined && !status?.isDetached
+  const ahead = status?.ahead ?? 0
+  const push = isNew ? (isTight ? ' Publish ' : ' Publish Branch ') : ahead > 0 ? ` Push ↑${ahead} ` : ' Push '
+  const runs: Run[] = []
   let x = 2
-  for (const [index, label] of [' ✓ Commit ', isTight ? ' +Push ' : ' Commit + Push '].entries()) {
-    const isFocused = app.focus === 'commit' && app.scm.button === index
-    const color = isFocused ? COLORS.link : COLORS.added
-    const size = widthOf(label)
-    const line = '─'.repeat(size)
-    if (index > 0 && !isTight) {
-      top.push([' ', COLORS.text])
-      middle.push([' ', COLORS.text])
-      bottom.push(['─', lineColor])
-      x += 1
-    }
-    for (const row of [y, y + 1, y + 2]) sidebarZones.push({ y: row, from: x, to: x + size + 2, action: { type: 'button', index } })
-    top.push([`╭${line}╮`, color])
-    middle.push(['│', color], [label, isFocused ? COLORS.bright : color, isFocused ? COLORS.selectedRow : undefined, true], ['│', color])
-    bottom.push([`┴${line}┴`, color])
-    x += size + 2
+  for (const [index, label] of [' ✓ Commit ', push].entries()) {
+    const isFocused = app.focus === 'commit' && button === index
+    const isIdle = index === 1 && !isNew && ahead === 0
+    if (index > 0) runs.push(['─', lineColor])
+    sidebarZones.push({ y, from: x, to: x + widthOf(label), action: { type: 'button', index } })
+    runs.push([label, isFocused ? COLORS.bright : isIdle ? COLORS.muted : COLORS.added, isFocused ? COLORS.focus : undefined, true])
+    x += widthOf(label) + 1
   }
-  return { top, middle, bottom }
+  return runs
 }
 
 function syncText(): string {
@@ -401,7 +391,7 @@ function keysOf(section: SidebarFocus): string {
     case 'scm': return scm.search ? TYPING_KEYS : 's stage  c commit  b branch  ?'
     case 'commit': return scm.button === undefined ? 'Enter to buttons  S-Enter line' : 'Enter press  Tab next  Esc'
     case 'picker':
-      if (picker?.kind !== 'files') return 'Enter switch  Esc cancel'
-      return picker.isListing ? RESULT_KEYS : TYPING_KEYS
+      if (!picker?.isListing) return TYPING_KEYS
+      return picker.kind === 'files' ? RESULT_KEYS : 'j k move  Enter switch  Esc'
   }
 }

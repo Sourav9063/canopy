@@ -116,10 +116,11 @@ Files open over the top 70% of the conversation, with syntax highlighting and ma
 ![Writing a commit message in Source Control](docs/images/source-control.png)
 
 - **Stage:** `s` on a file or on a section title. `S` or `+` stages everything, `U` or `-` unstages everything. The `+` and `−` beside the section titles do the same for that section with a click.
-- **Commit:** press `c`, write the message, press `Enter` to reach the buttons, and `Enter` again to commit.
+- **Commit:** press `c`, write the message, press `Enter` to reach the buttons, and `Enter` again to commit. `Tab` moves to the next button.
+- **Push:** the second button, or `gp`. It only pushes. For a branch that is not on the remote yet it reads **Publish Branch**, and asks before it creates one.
 - **Commit message by Claude:** `Space g` drafts one from your changes.
-- **Branches:** `b` opens a list. Type to filter it, or type a new name to create that branch.
-- **Push, pull, fetch:** `gp`, `gl`, `gf`.
+- **Branches:** `b` opens a list. Type to filter it, or type a new name to create that branch. `Enter` moves into the list, and `Enter` again switches.
+- **Pull, fetch:** `gl`, `gf`.
 - **Discard:** `x` asks first. `u` brings the last discard back.
 
 ### Diff
@@ -222,7 +223,7 @@ Press `Space` twice, then:
 | `a` or `Shift+Enter` | Add the change to your message |
 | `m` | Mark |
 | `c` | Write the commit message |
-| `gc` `gp` `gl` `gf` | Commit, push, pull, fetch |
+| `gc` `gp` `gl` `gf` | Commit, push or publish, pull, fetch |
 | `b` | Branches |
 | `Space g` | Let Claude draft the message |
 

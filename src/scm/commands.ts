@@ -43,21 +43,21 @@ async function showOutput($: EngineInterface, title: string, output: string): Pr
 }
 
 /** Commits what the screen shows as staged. `thenPush` also sends it to the remote. */
-export async function commit($: EngineInterface, thenPush: boolean): Promise<void> {
+export async function commit($: EngineInterface): Promise<void> {
   const { scm } = app
   const message = scm.message.text.trim()
   if (message === '') throw new Error('Write a commit message first')
   if (changesIn('conflicts').length > 0) throw new Error('Resolve the conflicts first')
   const shown = scm.status?.stagedKey ?? ''
-  if (changesIn('staged').length > 0) return commitStaged($, message, shown, thenPush)
+  if (changesIn('staged').length > 0) return commitStaged($, message, shown)
   const changes = changesIn('changes')
   if (changes.length === 0) throw new Error('Nothing to commit')
   ask(`Nothing is staged. Stage all ${changes.length} changes and commit?  y / n`, () => {
-    start($, stage($, changes).then(() => refreshStatus($)).then(() => commitStaged($, message, scm.status?.stagedKey ?? '', thenPush)))
+    start($, stage($, changes).then(() => refreshStatus($)).then(() => commitStaged($, message, scm.status?.stagedKey ?? '')))
   })
 }
 
-async function commitStaged($: EngineInterface, message: string, shown: string, thenPush: boolean): Promise<void> {
+async function commitStaged($: EngineInterface, message: string, shown: string): Promise<void> {
   const count = changesIn('staged').length
   await refreshStatus($)
   if (app.scm.status?.stagedKey !== shown) throw new Error('The staged files changed. Look at the list again, then repeat.')
@@ -72,17 +72,19 @@ async function commitStaged($: EngineInterface, message: string, shown: string, 
     app.notes.push(`The user committed ${count} ${count === 1 ? 'file' : 'files'} as ${id} on ${app.scm.status?.branch ?? 'the current branch'}.`)
     say($, `Committed ${id}`)
   })
-  if (thenPush) await push($)
 }
 
 export async function push($: EngineInterface): Promise<void> {
   const { status } = app.scm
   if (!status || status.isDetached) throw new Error('Switch to a branch before pushing')
-  if (status.upstream !== undefined) return runPush($, ['push'])
+  if (status.upstream !== undefined) {
+    if (status.ahead === 0) return say($, 'Nothing to push')
+    return runPush($, ['push'])
+  }
   const remotes = (await git($, ['remote'], { cwd: repoRoot() })).split('\n').filter((name) => name !== '')
   const remote = remotes.includes('origin') ? 'origin' : remotes[0]
   if (remote === undefined) throw new Error('This repository has no remote to push to')
-  ask(`${status.branch} is not on ${remote} yet. Push it as a new branch?  y / n`, () => start($, runPush($, ['push', '-u', remote, status.branch])))
+  ask(`${status.branch} is not on ${remote} yet. Publish it as a new branch?  y / n`, () => start($, runPush($, ['push', '-u', remote, status.branch])))
 }
 
 async function runPush($: EngineInterface, args: string[]): Promise<void> {

@@ -266,9 +266,7 @@ function pickerKey($: EngineInterface, key: string): boolean {
   switch (key) {
     case 'Esc': closePicker(); return true
     case 'Enter': case 'Tab':
-      // Files go through their list, where they can also be added and marked; a branch is one choice
-      if (picker.kind === 'files') picker.isListing = picker.items.length > 0
-      else acceptPicker($)
+      picker.isListing = picker.items.length > 0
       return true
     case 'Down': case 'C-n': picker.cursor = Math.min(last, picker.cursor + 1); return true
     case 'Up': case 'C-p': picker.cursor = Math.max(0, picker.cursor - 1); return true
@@ -489,7 +487,7 @@ export function scmKey($: EngineInterface, key: string): boolean {
   const rows = scmRows()
   if (app.prefix.endsWith('g') && 'cplf'.includes(key)) {
     app.prefix = ''
-    if (key === 'c') start($, commit($, false))
+    if (key === 'c') start($, commit($))
     if (key === 'p') start($, push($))
     if (key === 'l') start($, pull($))
     if (key === 'f') start($, fetchRemote($))
@@ -601,16 +599,17 @@ function buttonKey($: EngineInterface, key: string): boolean {
   return !key.includes('-')
 }
 
-/** The three buttons under the commit box: Commit, Commit and push, branch. */
 /** The + and − beside a section's title. */
 export function moveSection($: EngineInterface, section: Section): void {
   const changes = shownIn(section)
   start($, (section === 'staged' ? unstage($, changes) : stage($, changes)).then(() => refreshStatus($)))
 }
 
+/** The buttons on the commit box's border: Commit, Push, branch. */
 export function pressButton($: EngineInterface, button: number): void {
   if (button === 2) start($, openBranches($))
-  else start($, commit($, button === 1))
+  else if (button === 1) start($, push($))
+  else start($, commit($))
 }
 
 // ---- view ----

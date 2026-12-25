@@ -13,7 +13,7 @@ try:
     keys(t, 'q'); t.pump(.4); keys(t, ' ', 's', 'u'); t.pump(1.2); ok('discard undone', 't40 = 4000' in read(t, 'src/auth/token.ts')); show(t, 'after undo')
     keys(t, 'c'); keys(t, *'Raise t5', gap=.04); keys(t, '\r'); t.pump(.4); show(t, 'commit box'); keys(t, '\r'); expect(t, 'committed', 'Committed')
     ok('commit holds only the staged part', 't5 = 500' in git(w, 'show', 'HEAD') and 't40 = 4000' not in git(w, 'show', 'HEAD') and 'Raise t5' in git(w, 'log', '-1', '--format=%B')); t.pump(.5); print(status())
-    keys(t, 'b'); expect(t, 'branches listed', 'feature/login'); keys(t, *'topic/new', gap=.05); t.pump(.3); show(t, 'branch picker'); keys(t, '\r'); expect(t, 'branch created', '⎇ topic/new'); ok('git agrees', git(w, 'branch', '--show-current').strip() == 'topic/new')
+    keys(t, 'b'); expect(t, 'branches listed', 'feature/login'); keys(t, *'topic/new', gap=.05); t.pump(.3); show(t, 'branch picker'); keys(t, '\r', '\r'); expect(t, 'branch created', '⎇ topic/new'); ok('git agrees', git(w, 'branch', '--show-current').strip() == 'topic/new')
     keys(t, '/', *'new f', '\r', 'x'); expect(t, 'delete asks', 'Delete new'); keys(t, 'y'); t.pump(1); ok('new file deleted', not os.path.exists(w + '/new file.md')); keys(t, 'u'); t.pump(1); ok('new file restored', os.path.exists(w + '/new file.md'))
     write(w, '.git/hooks/pre-commit', '#!/bin/sh\necho ran > hook-ran\n'); os.chmod(w + '/.git/hooks/pre-commit', 0o755)
     keys(t, '\x1b', 'S'); t.pump(.8); keys(t, 'c'); keys(t, *'With hook', gap=.04); keys(t, '\r', '\r'); t.pump(2); show(t, 'commit hook hand-over'); ok('nothing committed yet', 'With hook' not in git(w, 'log', '--format=%s'))

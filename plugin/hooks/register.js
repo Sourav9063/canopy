@@ -2458,20 +2458,20 @@ async function showOutput($, title, output) {
   if (view?.kind === "file" && view.vim.lines !== view.saved) return placeRow($);
   await showView($, { kind: "text", title, vim: new Vim(output.split("\n"), true), left: 0 });
 }
-async function commit($, thenPush) {
+async function commit($) {
   const { scm } = app;
   const message = scm.message.text.trim();
   if (message === "") throw new Error("Write a commit message first");
   if (changesIn("conflicts").length > 0) throw new Error("Resolve the conflicts first");
   const shown = scm.status?.stagedKey ?? "";
-  if (changesIn("staged").length > 0) return commitStaged($, message, shown, thenPush);
+  if (changesIn("staged").length > 0) return commitStaged($, message, shown);
   const changes = changesIn("changes");
   if (changes.length === 0) throw new Error("Nothing to commit");
   ask(`Nothing is staged. Stage all ${changes.length} changes and commit?  y / n`, () => {
-    start($, stage($, changes).then(() => refreshStatus($)).then(() => commitStaged($, message, scm.status?.stagedKey ?? "", thenPush)));
+    start($, stage($, changes).then(() => refreshStatus($)).then(() => commitStaged($, message, scm.status?.stagedKey ?? "")));
   });
 }
-async function commitStaged($, message, shown, thenPush) {
+async function commitStaged($, message, shown) {
   const count = changesIn("staged").length;
   await refreshStatus($);
   if (app.scm.status?.stagedKey !== shown) throw new Error("The staged files changed. Look at the list again, then repeat.");
@@ -2487,16 +2487,18 @@ async function commitStaged($, message, shown, thenPush) {
     app.notes.push(`The user committed ${count} ${count === 1 ? "file" : "files"} as ${id} on ${app.scm.status?.branch ?? "the current branch"}.`);
     say($, `Committed ${id}`);
   });
-  if (thenPush) await push($);
 }
 async function push($) {
   const { status } = app.scm;
   if (!status || status.isDetached) throw new Error("Switch to a branch before pushing");
-  if (status.upstream !== void 0) return runPush($, ["push"]);
+  if (status.upstream !== void 0) {
+    if (status.ahead === 0) return say($, "Nothing to push");
+    return runPush($, ["push"]);
+  }
   const remotes = (await git($, ["remote"], { cwd: repoRoot() })).split("\n").filter((name) => name !== "");
   const remote = remotes.includes("origin") ? "origin" : remotes[0];
   if (remote === void 0) throw new Error("This repository has no remote to push to");
-  ask(`${status.branch} is not on ${remote} yet. Push it as a new branch?  y / n`, () => start($, runPush($, ["push", "-u", remote, status.branch])));
+  ask(`${status.branch} is not on ${remote} yet. Publish it as a new branch?  y / n`, () => start($, runPush($, ["push", "-u", remote, status.branch])));
 }
 async function runPush($, args) {
   await withBusy($, "Push", async () => {
@@ -12314,7 +12316,7 @@ Files
   ]g [g         next, previous changed file
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
 
-Search results, in Files, Source Control and the file finder
+Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
   j k  n p      move                       Enter   open
   a             add @path                  m       mark several, then a
@@ -12699,8 +12701,7 @@ function pickerKey($, key2) {
       return true;
     case "Enter":
     case "Tab":
-      if (picker.kind === "files") picker.isListing = picker.items.length > 0;
-      else acceptPicker($);
+      picker.isListing = picker.items.length > 0;
       return true;
     case "Down":
     case "C-n":
@@ -12980,7 +12981,7 @@ function scmKey($, key2) {
   const rows = scmRows();
   if (app.prefix.endsWith("g") && "cplf".includes(key2)) {
     app.prefix = "";
-    if (key2 === "c") start($, commit($, false));
+    if (key2 === "c") start($, commit($));
     if (key2 === "p") start($, push($));
     if (key2 === "l") start($, pull($));
     if (key2 === "f") start($, fetchRemote($));
@@ -13143,7 +13144,8 @@ function moveSection($, section) {
 }
 function pressButton($, button) {
   if (button === 2) start($, openBranches($));
-  else start($, commit($, button === 1));
+  else if (button === 1) start($, push($));
+  else start($, commit($));
 }
 function viewKey($, view, key2) {
   const vim = activeVim(view);
@@ -13402,8 +13404,8 @@ function boxed(row, color) {
 
 // src/ui/sidebar-frame.ts
 var sidebarZones = [];
-var MIN_ROWS_FOR_BOTH = 24;
-var MIN_SCM_ROWS = 11;
+var MIN_ROWS_FOR_BOTH = 23;
+var MIN_SCM_ROWS = 10;
 var MAX_MESSAGE_ROWS = 5;
 var LETTER_COLORS = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, "!": COLORS.removed };
 var lastSection = "files";
@@ -13440,7 +13442,7 @@ function sidebarRows(width, height) {
     if (lastSection === "scm") addScm(rows, width, room);
     else addTop(rows, width, room);
   } else {
-    const wanted = 6 + messageRows(width - 2).length + scmRows().length;
+    const wanted = 5 + messageRows(width - 2).length + scmRows().length;
     const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === "scm" ? 0.6 : 0.45))));
     addTop(rows, width, room - scmHeight);
     addScm(rows, width, scmHeight);
@@ -13593,10 +13595,7 @@ function addCommit(rows, width) {
     sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "commit" } });
     rows.push(boxed(row, color));
   }
-  const buttons = commitButtons(width, rows.length, color);
-  rows.push(boxed(fitRuns([[" ", COLORS.text], ...buttons.top], width - 2, COLORS.background), color));
-  rows.push(boxed(fitRuns([[" ", COLORS.text], ...buttons.middle], width - 2, COLORS.background), color));
-  rows.push(edgeRow(BOTTOM, buttons.bottom, [], width, color));
+  rows.push(boxed(fitRuns([], width - 2, COLORS.background), color), edgeRow(BOTTOM, buttonRuns(width, rows.length + 1, color), [], width, color));
 }
 function branchRun(room) {
   const { status, button } = app.scm;
@@ -13607,30 +13606,23 @@ function branchRun(room) {
   const shown = widthOf(name) > free ? `${name.slice(0, free - 1)}\u2026` : name;
   return [before + shown + after, isFocused ? COLORS.bright : COLORS.link, isFocused ? COLORS.focus : void 0];
 }
-function commitButtons(width, y, lineColor) {
+function buttonRuns(width, y, lineColor) {
+  const { status, button } = app.scm;
   const isTight = width < 35;
-  const top = [];
-  const middle = [];
-  const bottom = [];
+  const isNew = status?.upstream === void 0 && !status?.isDetached;
+  const ahead = status?.ahead ?? 0;
+  const push2 = isNew ? isTight ? " Publish " : " Publish Branch " : ahead > 0 ? ` Push \u2191${ahead} ` : " Push ";
+  const runs = [];
   let x = 2;
-  for (const [index, label] of [" \u2713 Commit ", isTight ? " +Push " : " Commit + Push "].entries()) {
-    const isFocused = app.focus === "commit" && app.scm.button === index;
-    const color = isFocused ? COLORS.link : COLORS.added;
-    const size = widthOf(label);
-    const line = "\u2500".repeat(size);
-    if (index > 0 && !isTight) {
-      top.push([" ", COLORS.text]);
-      middle.push([" ", COLORS.text]);
-      bottom.push(["\u2500", lineColor]);
-      x += 1;
-    }
-    for (const row of [y, y + 1, y + 2]) sidebarZones.push({ y: row, from: x, to: x + size + 2, action: { type: "button", index } });
-    top.push([`\u256D${line}\u256E`, color]);
-    middle.push(["\u2502", color], [label, isFocused ? COLORS.bright : color, isFocused ? COLORS.selectedRow : void 0, true], ["\u2502", color]);
-    bottom.push([`\u2534${line}\u2534`, color]);
-    x += size + 2;
+  for (const [index, label] of [" \u2713 Commit ", push2].entries()) {
+    const isFocused = app.focus === "commit" && button === index;
+    const isIdle = index === 1 && !isNew && ahead === 0;
+    if (index > 0) runs.push(["\u2500", lineColor]);
+    sidebarZones.push({ y, from: x, to: x + widthOf(label), action: { type: "button", index } });
+    runs.push([label, isFocused ? COLORS.bright : isIdle ? COLORS.muted : COLORS.added, isFocused ? COLORS.focus : void 0, true]);
+    x += widthOf(label) + 1;
   }
-  return { top, middle, bottom };
+  return runs;
 }
 function syncText() {
   const { status, busy } = app.scm;
@@ -13727,8 +13719,8 @@ function keysOf(section) {
     case "commit":
       return scm.button === void 0 ? "Enter to buttons  S-Enter line" : "Enter press  Tab next  Esc";
     case "picker":
-      if (picker?.kind !== "files") return "Enter switch  Esc cancel";
-      return picker.isListing ? RESULT_KEYS : TYPING_KEYS;
+      if (!picker?.isListing) return TYPING_KEYS;
+      return picker.kind === "files" ? RESULT_KEYS : "j k move  Enter switch  Esc";
   }
 }
 
