@@ -19,7 +19,7 @@ Files
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
 
 Search results, in Files, Source Control and the file finder
-  type, then Enter (Tab in the finder)   move into the matches
+  type, then Enter   move into the matches
   j k  n p      move                       Enter   open
   a             add @path                  m       mark several, then a
   Esc           back to the whole list, at the file you were on

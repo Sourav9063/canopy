@@ -13,7 +13,7 @@ try:
     keys(t, 'a'); expect(t, 'a adds the marked files', lambda t: prompt(t).count('@src/') == 3 and 'marked' not in t.text())
     keys(t, 'G'); expect(t, 'G goes to the last', '4 of 4'); keys(t, '\x1b'); expect(t, 'Esc brings the tree back', lambda t: ' of 4' not in t.text() and 'README.md' in t.text())
     keys(t, *'/zzz', '\r'); expect(t, 'no matches said', 'no matches'); keys(t, 'j', 'a', 'm', '\r', '\x1b'); expect(t, 'and harmless', lambda t: prompt(t).count('@') == 3)
-    keys(t, ' ', 'f'); t.pump(.8); keys(t, *'token', gap=.1); keys(t, '\t', 'a'); expect(t, 'finder adds from its list', lambda t: '@src/auth/token.ts' in prompt(t)); show(t, 'finder')
+    keys(t, ' ', 'f'); t.pump(.8); keys(t, *'token', gap=.1); keys(t, '\r', 'a'); expect(t, 'finder adds from its list', lambda t: '@src/auth/token.ts' in prompt(t)); show(t, 'finder')
     keys(t, 'm', '\x1b', '\x1b'); t.pump(.3); keys(t, ' ', 's'); t.pump(.5); expect(t, 'all changes', section('Changes', 3))
     keys(t, *'/.ts', '\r'); expect(t, 'changes filtered', section('Changes', 2)); keys(t, 'S'); t.pump(1.5); ok('S stages only the matches', staged() == ['src/auth/session.ts', 'src/db/index.ts'])
     keys(t, '\x1b'); expect(t, 'the rest is back', section('Changes', 1)); show(t, 'end')

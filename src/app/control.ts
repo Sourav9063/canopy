@@ -265,8 +265,11 @@ function pickerKey($: EngineInterface, key: string): boolean {
   const last = picker.items.length - 1
   switch (key) {
     case 'Esc': closePicker(); return true
-    case 'Enter': acceptPicker($); return true
-    case 'Tab': picker.isListing = true; return true
+    case 'Enter': case 'Tab':
+      // Files go through their list, where they can also be added and marked; a branch is one choice
+      if (picker.kind === 'files') picker.isListing = picker.items.length > 0
+      else acceptPicker($)
+      return true
     case 'Down': case 'C-n': picker.cursor = Math.min(last, picker.cursor + 1); return true
     case 'Up': case 'C-p': picker.cursor = Math.max(0, picker.cursor - 1); return true
     case 'S-Enter': addPicked($); return true

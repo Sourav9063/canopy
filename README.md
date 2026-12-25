@@ -77,7 +77,7 @@ claude plugin marketplace remove canopy
 4. Press `Space p` to go back to the prompt, and type your question.
 5. Press `Space Space s` to see your Git changes, and `Enter` on one for its diff.
 
-`Space ?` lists every key at any time. A blue border or line shows which part has the keys.
+`Space ?` lists every key at any time. A blue border shows which part has the keys.
 
 ## Usage
 
@@ -100,7 +100,7 @@ The tree follows your project, with the same colors as VS Code: yellow for modif
 
 Search works the same way in Source Control, where `s`, `S` and `x` then act on the matches only.
 
-`Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. `Enter` opens the first match; `Tab` moves into the list for `j`, `k`, `a` and `m`.
+`Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again opens one.
 
 ### View and edit
 
@@ -189,7 +189,7 @@ Press `Space` twice, then:
 
 | Key | Action |
 | --- | --- |
-| `Enter` while typing (`Tab` in the finder) | Move into the matches |
+| `Enter` while typing | Move into the matches |
 | `j` `k` or `n` `p` | Move |
 | `a` or `Shift+Enter` | Add the file, or all marked files |
 | `m` | Mark and go to the next one |

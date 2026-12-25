@@ -27,6 +27,7 @@ export function twoEnds(left: readonly Run[], right: readonly Run[], width: numb
 type Edge = { left: string; right: string }
 export const TOP: Edge = { left: '╭', right: '╮' }
 export const BOTTOM: Edge = { left: '╰', right: '╯' }
+export const DIVIDER: Edge = { left: '├', right: '┤' }
 
 /** A frame's top or bottom line with text set into it at both ends. */
 export function edgeRow(edge: Edge, left: readonly Run[], right: readonly Run[], width: number, color: string): Run[] {

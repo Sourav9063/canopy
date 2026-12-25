@@ -12317,7 +12317,7 @@ Files
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
 
 Search results, in Files, Source Control and the file finder
-  type, then Enter (Tab in the finder)   move into the matches
+  type, then Enter   move into the matches
   j k  n p      move                       Enter   open
   a             add @path                  m       mark several, then a
   Esc           back to the whole list, at the file you were on
@@ -12700,10 +12700,9 @@ function pickerKey($, key2) {
       closePicker();
       return true;
     case "Enter":
-      acceptPicker($);
-      return true;
     case "Tab":
-      picker.isListing = true;
+      if (picker.kind === "files") picker.isListing = picker.items.length > 0;
+      else acceptPicker($);
       return true;
     case "Down":
     case "C-n":
@@ -13384,6 +13383,7 @@ function twoEnds(left, right, width, background) {
 }
 var TOP = { left: "\u256D", right: "\u256E" };
 var BOTTOM = { left: "\u2570", right: "\u256F" };
+var DIVIDER = { left: "\u251C", right: "\u2524" };
 function edgeRow(edge, left, right, width, color) {
   const sizeOf = (runs) => runs.reduce((sum, run) => sum + widthOf(run[0]), 0);
   const room = Math.max(0, width - 4);
@@ -13398,8 +13398,8 @@ function boxed(row, color) {
 
 // src/ui/sidebar-frame.ts
 var sidebarZones = [];
-var MIN_ROWS_FOR_BOTH = 24;
-var MIN_SCM_ROWS = 11;
+var MIN_ROWS_FOR_BOTH = 22;
+var MIN_SCM_ROWS = 9;
 var MAX_MESSAGE_ROWS = 5;
 var LETTER_COLORS = { M: COLORS.modified, A: COLORS.added, U: COLORS.added, D: COLORS.removed, R: COLORS.link, C: COLORS.link, "!": COLORS.removed };
 var lastSection = "files";
@@ -13415,7 +13415,7 @@ function sidebarRows(width, height) {
     if (lastSection === "scm") addScm(rows, width, room);
     else addTop(rows, width, room);
   } else {
-    const wanted = 4 + messageRows(width).length + scmRows().length;
+    const wanted = 4 + messageRows(width - 2).length + scmRows().length;
     const scmHeight = Math.max(MIN_SCM_ROWS, Math.min(wanted, Math.floor(room * (lastSection === "scm" ? 0.6 : 0.45))));
     addTop(rows, width, room - scmHeight);
     addScm(rows, width, scmHeight);
@@ -13426,10 +13426,26 @@ function addTop(rows, width, height) {
   if (app.picker) addPicker(rows, width, height);
   else addFiles(rows, width, height);
 }
-function addHeader(rows, title, detail, isFocused, width, focus) {
-  if (focus) for (const y of [rows.length, rows.length + 1]) sidebarZones.push({ y, from: 0, to: width, action: { type: "focus", focus } });
-  rows.push([["\u2500".repeat(width), isFocused ? COLORS.focus : COLORS.border]]);
-  rows.push(twoEnds([[" \u25BE ", isFocused ? COLORS.link : COLORS.muted], [clean(title), isFocused ? COLORS.bright : COLORS.text, void 0, true]], [[`${clean(detail)} `, COLORS.muted]], width, COLORS.background));
+function addSection(rows, width, height, section, addBody) {
+  const { title, detail = [], hint, isFocused, focus } = section;
+  const color = isFocused ? COLORS.focus : COLORS.border;
+  const heading = [` ${clean(title)} `, isFocused ? COLORS.bright : COLORS.muted, void 0, isFocused];
+  const start2 = rows.length;
+  const zonesBefore = sidebarZones.length;
+  const body3 = [];
+  addBody(body3, width - 2, height - 2);
+  for (const zone of sidebarZones.slice(zonesBefore)) {
+    zone.y += start2 + 1;
+    zone.to += 2;
+  }
+  if (focus) sidebarZones.push({ y: start2, from: 0, to: width, action: { type: "focus", focus } });
+  rows.push(edgeRow(TOP, [heading], detail, width, color));
+  for (const row of body3) rows.push(row === divider ? edgeRow(DIVIDER, [], [], width, color) : boxed(row, color));
+  rows.push(edgeRow(BOTTOM, hint, [[app.prefix && isFocused ? ` ${app.prefix} ` : "", COLORS.modified]], width, color));
+}
+var divider = [];
+function muted(text2) {
+  return text2 === "" ? [] : [[` ${clean(text2)} `, COLORS.muted]];
 }
 function scrollTop(top, cursor, size, height) {
   const margin = Math.min(2, Math.floor((height - 1) / 2));
@@ -13454,14 +13470,8 @@ function inputRow(sign, input, width) {
   const cut = widthOf(before) > room ? before.slice(-room) : before;
   return fitRuns([[sign, COLORS.link], [cut, COLORS.text], [under, COLORS.cursorText, COLORS.cursor], [after, COLORS.text]], width, COLORS.background);
 }
-function outlined(lines, detail, isTyping2, width) {
-  const color = isTyping2 ? COLORS.focus : COLORS.border;
-  const right = detail === "" ? [] : [[` ${detail} `, COLORS.muted]];
-  return [edgeRow(TOP, [], [], width, color), ...lines.map((line) => boxed(line, color)), edgeRow(BOTTOM, [], right, width, color)];
-}
-function searchBox(sign, text2, input, count, width) {
-  const line = input ? inputRow(sign, input, width - 2) : fitRuns([[sign, COLORS.muted], [clean(text2), COLORS.text]], width - 2, COLORS.background);
-  return outlined([line], count, input !== void 0, width);
+function addSearch(rows, sign, text2, input, width) {
+  rows.push(input ? inputRow(sign, input, width) : fitRuns([[sign, COLORS.muted], [clean(text2), COLORS.text]], width, COLORS.background), divider);
 }
 function highlighted(name, query, color) {
   const at = query === "" ? -1 : name.toLowerCase().indexOf(query.toLowerCase());
@@ -13475,20 +13485,21 @@ function positionIn(cursor, size) {
 function addFiles(rows, width, height) {
   const { tree } = app;
   const { results } = tree;
-  const end = rows.length + height;
   const isFocused = app.focus === "files";
-  addHeader(rows, baseName(app.cwd), tree.marks.size > 0 ? `${tree.marks.size} marked` : "", isFocused, width, "files");
-  if (tree.search || results) {
-    rows.push(...searchBox(" / ", results?.query ?? "", tree.search, results ? positionIn(results.cursor, results.paths.length) : "", width));
-  }
-  const listHeight = Math.max(1, end - rows.length);
-  if (results) {
-    results.top = scrollTop(results.top, results.cursor, results.paths.length, listHeight);
-    addList(rows, results.paths, results.top, listHeight, width, "file", (path, index) => resultRow(path, results.query, index === results.cursor, isFocused, width));
-    return;
-  }
-  tree.top = scrollTop(tree.top, tree.cursor, tree.rows.length, listHeight);
-  addList(rows, tree.rows, tree.top, listHeight, width, "file", (row, index) => fileRow(row, index === tree.cursor, isFocused, width));
+  const marked = tree.marks.size > 0 ? `${tree.marks.size} marked` : "";
+  const position = results ? positionIn(results.cursor, results.paths.length) : "";
+  const section = { title: baseName(app.cwd), detail: muted([marked, position].filter(Boolean).join("  ")), hint: hintFor("files"), isFocused, focus: "files" };
+  addSection(rows, width, height, section, (body3, inner, bodyHeight) => {
+    if (tree.search || results) addSearch(body3, " / ", results?.query ?? "", tree.search, inner);
+    const listHeight = Math.max(1, bodyHeight - body3.length);
+    if (results) {
+      results.top = scrollTop(results.top, results.cursor, results.paths.length, listHeight);
+      addList(body3, results.paths, results.top, listHeight, inner, "file", (path, index) => resultRow(path, results.query, index === results.cursor, isFocused, inner));
+      return;
+    }
+    tree.top = scrollTop(tree.top, tree.cursor, tree.rows.length, listHeight);
+    addList(body3, tree.rows, tree.top, listHeight, inner, "file", (row, index) => fileRow(row, index === tree.cursor, isFocused, inner));
+  });
 }
 function markOf(path) {
   const { tree, view } = app;
@@ -13525,82 +13536,100 @@ function fileRow(row, isCursor, isFocused, width) {
 function addPicker(rows, width, height) {
   const { picker } = app;
   if (!picker) return;
-  const end = rows.length + height;
-  addHeader(rows, picker.title, picker.marks.size > 0 ? `${picker.marks.size} marked` : "", true, width);
-  rows.push(...searchBox(" > ", picker.input.text, picker.isListing ? void 0 : picker.input, positionIn(picker.cursor, picker.items.length), width));
-  const listHeight = Math.max(1, end - rows.length);
-  picker.top = scrollTop(picker.top, picker.cursor, picker.items.length, listHeight);
-  addList(rows, picker.items, picker.top, listHeight, width, "picker", (item, index) => {
-    const isCursor = index === picker.cursor;
-    const sign = picker.marks.has(item.value) ? [" \u2713 ", COLORS.added] : [isCursor ? " \u276F " : "   ", COLORS.link];
-    return fitRuns([sign, [clean(item.label), item.action === "create" ? COLORS.added : COLORS.text], [`  ${clean(item.detail)}`, COLORS.muted]], width, rowBackground(isCursor, true));
+  const marked = picker.marks.size > 0 ? `${picker.marks.size} marked  ` : "";
+  const section = { title: picker.title, detail: muted(marked + positionIn(picker.cursor, picker.items.length)), hint: hintFor("picker"), isFocused: true };
+  addSection(rows, width, height, section, (body3, inner, bodyHeight) => {
+    addSearch(body3, " > ", picker.input.text, picker.isListing ? void 0 : picker.input, inner);
+    const listHeight = Math.max(1, bodyHeight - body3.length);
+    picker.top = scrollTop(picker.top, picker.cursor, picker.items.length, listHeight);
+    addList(body3, picker.items, picker.top, listHeight, inner, "picker", (item, index) => {
+      const isCursor = index === picker.cursor;
+      const sign = picker.marks.has(item.value) ? ["\u2713", COLORS.added] : [isCursor ? "\u276F" : " ", COLORS.link];
+      return fitRuns([sign, [" ", COLORS.text], [clean(item.label), item.action === "create" ? COLORS.added : COLORS.text], [`  ${clean(item.detail)}`, COLORS.muted]], inner, rowBackground(isCursor, true));
+    });
   });
 }
 function addScm(rows, width, height) {
-  const { scm } = app;
-  const start2 = rows.length;
-  const isListFocused = app.focus === "scm";
-  addHeader(rows, "Source Control", scm.busy === "" ? "" : `${scm.busy}\u2026`, isListFocused || app.focus === "commit", width, "scm");
-  if (!scm.status) {
-    rows.push(fitRuns([[scm.root === void 0 ? "  Not a Git repository" : "  Reading\u2026", COLORS.muted]], width, COLORS.background));
-    while (rows.length < start2 + height) rows.push(fitRuns([], width, COLORS.background));
-    return;
-  }
-  for (const row of messageRows(width)) {
+  const end = rows.length + height;
+  if (app.scm.status) addCommit(rows, width);
+  addChanges2(rows, width, end - rows.length);
+}
+function addCommit(rows, width) {
+  const isFocused = app.focus === "commit";
+  const color = isFocused ? COLORS.focus : COLORS.border;
+  const title = " Source Control ";
+  const branch = branchRun(width - 5 - widthOf(title));
+  sidebarZones.push({ y: rows.length, from: width - 2 - widthOf(branch[0]), to: width, action: { type: "button", index: 2 } });
+  sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "commit" } });
+  rows.push(edgeRow(TOP, [[title, isFocused ? COLORS.bright : COLORS.muted, void 0, isFocused]], [branch], width, color));
+  for (const row of messageRows(width - 2)) {
     sidebarZones.push({ y: rows.length, from: 0, to: width, action: { type: "focus", focus: "commit" } });
-    rows.push(row);
+    rows.push(boxed(row, color));
   }
-  rows.push(buttonRow(width, rows.length), branchRow(width, rows.length + 1));
-  if (scm.search) rows.push(inputRow(" / ", scm.search, width));
-  else if (scm.query !== "") rows.push(fitRuns([[" / ", COLORS.muted], [clean(scm.query), COLORS.text]], width, COLORS.background));
-  const items = scmRows();
-  scm.cursor = Math.max(0, Math.min(scm.cursor, items.length - 1));
-  const listHeight = Math.max(1, start2 + height - rows.length);
-  if (items.length === 0) {
-    rows.push(fitRuns([[scm.query === "" ? "  No changes" : "  No matches", COLORS.muted]], width, COLORS.background));
-    while (rows.length < start2 + height) rows.push(fitRuns([], width, COLORS.background));
-    return;
+  rows.push(edgeRow(BOTTOM, buttonRuns(width, rows.length, color), [], width, color));
+}
+function branchRun(room) {
+  const { status, button } = app.scm;
+  const isFocused = app.focus === "commit" && button === 2;
+  const name = clean(status?.branch ?? "");
+  const [before, after] = [" \u2387 ", widthOf(name) + 6 > room ? " " : " \u25BE "];
+  const free = Math.max(1, room - widthOf(before + after));
+  const shown = widthOf(name) > free ? `${name.slice(0, free - 1)}\u2026` : name;
+  return [before + shown + after, isFocused ? COLORS.bright : COLORS.link, isFocused ? COLORS.focus : void 0];
+}
+function buttonRuns(width, y, lineColor) {
+  const commit2 = " \u2713 Commit ";
+  const push2 = " Commit + Push ";
+  const isTight = widthOf(commit2 + push2) + 5 > width;
+  const runs = [];
+  let x = 2;
+  for (const [index, label] of [commit2, isTight ? " + Push " : push2].entries()) {
+    const isFocused = app.focus === "commit" && app.scm.button === index;
+    if (index > 0) runs.push(["\u2500", lineColor]);
+    sidebarZones.push({ y, from: x, to: x + widthOf(label), action: { type: "button", index } });
+    runs.push([label, COLORS.bright, isFocused ? COLORS.focus : index === 0 ? COLORS.button : COLORS.buttonAlt, true]);
+    x += widthOf(label) + 1;
   }
-  scm.top = scrollTop(scm.top, scm.cursor, items.length, listHeight);
-  addList(rows, items, scm.top, listHeight, width, "change", (item, index) => scmRow(item, index === scm.cursor, isListFocused, width));
+  return runs;
+}
+function syncText() {
+  const { status, busy } = app.scm;
+  if (busy !== "") return `${busy}\u2026`;
+  if (!status) return "";
+  const parts = [status.ahead > 0 ? `\u2191${status.ahead}` : "", status.behind > 0 ? `\u2193${status.behind}` : "", status.upstream === void 0 && !status.isDetached ? "not pushed" : ""];
+  return parts.filter(Boolean).join(" ");
+}
+function addChanges2(rows, width, height) {
+  const { scm } = app;
+  const isFocused = app.focus === "scm";
+  const section = { title: scm.status ? "Changed files" : "Source Control", detail: muted(syncText()), hint: hintFor(app.focus === "commit" ? "commit" : "scm"), isFocused, focus: "scm" };
+  addSection(rows, width, height, section, (body3, inner, bodyHeight) => {
+    const items = scmRows();
+    if (scm.status && (scm.search || scm.query !== "")) addSearch(body3, " / ", scm.query, scm.search, inner);
+    const listHeight = Math.max(1, bodyHeight - body3.length);
+    if (!scm.status || items.length === 0) {
+      const text2 = scm.status ? scm.query === "" ? "No changes" : "No matches" : scm.root === void 0 ? "Not a Git repository" : "Reading\u2026";
+      body3.push(fitRuns([[` ${text2}`, COLORS.muted]], inner, COLORS.background));
+      for (let n = 1; n < listHeight; n++) body3.push(fitRuns([], inner, COLORS.background));
+      return;
+    }
+    scm.cursor = Math.max(0, Math.min(scm.cursor, items.length - 1));
+    scm.top = scrollTop(scm.top, scm.cursor, items.length, listHeight);
+    addList(body3, items, scm.top, listHeight, inner, "change", (item, index) => scmRow(item, index === scm.cursor, isFocused, inner));
+  });
 }
 function messageRows(width) {
   const { message, button } = app.scm;
   const isTyping2 = app.focus === "commit" && button === void 0;
-  const inner = width - 2;
-  if (message.text === "" && !isTyping2) return outlined([fitRuns([[" Message (c to write)", COLORS.muted]], inner, COLORS.background)], "", false, width);
+  if (message.text === "" && !isTyping2) return [fitRuns([[" Message (c to write)", COLORS.muted]], width, COLORS.background)];
   const lines = message.text.split("\n");
   const cursorLine = message.text.slice(0, message.cursor).split("\n").length - 1;
   const first = Math.max(0, Math.min(cursorLine - MAX_MESSAGE_ROWS + 1, lines.length - 1));
   const lineStart = message.cursor === 0 ? 0 : message.text.lastIndexOf("\n", message.cursor - 1) + 1;
-  const shown = lines.slice(first, first + MAX_MESSAGE_ROWS).map((line, n) => {
-    if (!isTyping2 || first + n !== cursorLine) return fitRuns([[` ${clean(line)}`, COLORS.text]], inner, COLORS.background);
-    return inputRow(" ", { text: line, cursor: message.cursor - lineStart }, inner);
+  return lines.slice(first, first + MAX_MESSAGE_ROWS).map((line, n) => {
+    if (!isTyping2 || first + n !== cursorLine) return fitRuns([[` ${clean(line)}`, COLORS.text]], width, COLORS.background);
+    return inputRow(" ", { text: line, cursor: message.cursor - lineStart }, width);
   });
-  return outlined(shown, "", isTyping2, width);
-}
-function buttonRow(width, y) {
-  const push2 = " Commit + Push ";
-  const room = Math.max(10, width - widthOf(push2) - 1);
-  const commit2 = "\u2713 Commit".padStart(Math.floor((room + 8) / 2)).padEnd(room);
-  const runs = [];
-  let x = 0;
-  for (const [index, label] of [commit2, push2].entries()) {
-    const isFocused = app.focus === "commit" && app.scm.button === index;
-    sidebarZones.push({ y, from: x, to: x + widthOf(label), action: { type: "button", index } });
-    if (index > 0) runs.push([" ", COLORS.text]);
-    runs.push([label, COLORS.bright, isFocused ? COLORS.focus : index === 0 ? COLORS.button : COLORS.buttonAlt, true]);
-    x += widthOf(label) + 1;
-  }
-  return fitRuns(runs, width, COLORS.background);
-}
-function branchRow(width, y) {
-  const { status, button } = app.scm;
-  if (!status) return [];
-  const isFocused = app.focus === "commit" && button === 2;
-  sidebarZones.push({ y, from: 0, to: width, action: { type: "button", index: 2 } });
-  const sync = `${status.ahead > 0 ? `\u2191${status.ahead} ` : ""}${status.behind > 0 ? `\u2193${status.behind} ` : ""}${status.upstream === void 0 && !status.isDetached ? "not pushed " : ""}`;
-  return twoEnds([[` \u2387 ${clean(status.branch)} \u25BE `, isFocused ? COLORS.bright : COLORS.link, isFocused ? COLORS.focus : COLORS.background]], [[sync, COLORS.muted]], width, COLORS.background);
 }
 function scmRow(row, isCursor, isFocused, width) {
   const background = rowBackground(isCursor, isFocused);
@@ -13616,11 +13645,10 @@ function scmRow(row, isCursor, isFocused, width) {
 }
 function bottomRows(width) {
   const { focus } = app;
-  if (focus !== "view" && focus !== "prompt") {
-    if (app.confirm) return wrap(app.confirm.question, COLORS.modified, width);
-    if (app.notice && !app.hasLeader) return wrap(app.notice.text, app.notice.isError ? COLORS.removed : COLORS.text, width);
-  }
-  return [hintRow(focus, width)];
+  if (focus === "view" || focus === "prompt") return [];
+  if (app.confirm) return wrap(app.confirm.question, COLORS.modified, width);
+  if (app.notice && !app.hasLeader) return wrap(app.notice.text, app.notice.isError ? COLORS.removed : COLORS.text, width);
+  return [];
 }
 function wrap(text2, color, width) {
   const lines = [""];
@@ -13631,26 +13659,29 @@ function wrap(text2, color, width) {
   }
   return lines.slice(0, 6).map((line) => fitRuns([[` ${line}`, color]], width, COLORS.background));
 }
-function hintRow(focus, width) {
-  if (focus === "view" || focus === "prompt") return fitRuns([[" Spc Spc e files  s source control", COLORS.muted]], width, COLORS.background);
-  if (app.hasLeader) return fitRuns([[" Space ", COLORS.link, void 0, true], [" e s f b r p  a add  Esc", COLORS.text]], width, COLORS.background);
-  return twoEnds([[` ${hintFor(focus)}`, COLORS.muted]], [[app.prefix ? ` ${app.prefix} ` : "", COLORS.modified]], width, COLORS.background);
+function hintFor(section) {
+  if (app.focus !== section) {
+    const key2 = section === "files" ? "e" : "s";
+    return muted(app.focus === "prompt" ? `Spc Spc ${key2}` : `Spc ${key2}`);
+  }
+  if (app.hasLeader) return [[" Space ", COLORS.link, void 0, true], ["e s f b r p  a add  Esc ", COLORS.text]];
+  return muted(keysOf(section));
 }
 var RESULT_KEYS = "j k move  a add  m mark  Esc";
-function hintFor(focus) {
+var TYPING_KEYS = "Enter to the matches  Esc";
+function keysOf(section) {
   const { tree, scm, picker } = app;
-  switch (focus) {
+  switch (section) {
     case "files":
-      if (tree.search) return "Enter to the matches  Esc clear";
+      if (tree.search) return TYPING_KEYS;
       return tree.results ? RESULT_KEYS : "a add  m mark  / search  ? keys";
     case "scm":
-      if (scm.search) return "Enter to the matches  Esc clear";
-      return "s stage  c commit  / search  ? keys";
+      return scm.search ? TYPING_KEYS : "s stage  c commit  b branch  ?";
     case "commit":
-      return scm.button === void 0 ? "Enter to buttons  S-Enter new line" : "Enter press  Tab next  Esc back";
+      return scm.button === void 0 ? "Enter to buttons  S-Enter line" : "Enter press  Tab next  Esc";
     case "picker":
       if (picker?.kind !== "files") return "Enter switch  Esc cancel";
-      return picker.isListing ? RESULT_KEYS : "Enter open  Tab to the matches";
+      return picker.isListing ? RESULT_KEYS : TYPING_KEYS;
   }
 }
 
