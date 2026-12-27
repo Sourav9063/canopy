@@ -31,13 +31,13 @@ Requested:
 
 1. With the prompt focused, `Space Space e` focuses the tree, opening it first if needed. The two spaces do not remain in the draft, and the rest of the draft is unchanged.
 2. The tree docks on the right and shows nested folders with expand markers, indent guides, file icons and a highlighted cursor row.
-3. In the tree, `h j k l` navigate, `/` searches files, and `n` / `N` / `p` move between matches. (Extended 2026-12-25 at the user's request: matches are a list where `j` / `k` move, `a` adds and `m` marks.)
+3. In the tree, `h j k l` navigate, `/` searches files, and `n` / `N` move between matches. (Extended 2026-12-25 at the user's request: matches are a list where `j` / `k` move, `a` adds and `m` marks.)
 4. `Shift+Enter` on a tree file inserts `@<path>` at the prompt cursor and keeps the existing draft.
 5. `Enter` on a file opens it over the top 70% of the transcript area, in GitHub Dark Default colors on a `#000000` background, with syntax highlighting. (Background changed from the theme's `#0d1117` at the user's request, 2026-12-25.)
 6. The viewer supports Vim motions and `v`, `V` and `Ctrl+V` selection. `Shift+Enter` on a selection adds it to the message.
 7. `Space Esc` closes the file. It never discards unsaved changes silently.
 8. A file edited and saved in the viewer has its diff added to the next message automatically, exactly once. The user can see and remove it before sending.
-9. `Space` is the leader key in the tree and the viewer.
+9. `Space` is the leader key in the tree and the viewer. Extra spaces there do nothing; `Space o` returns to the last open file.
 10. The mod installs from a marketplace and passes `claude plugin validate --profile directory --strict`.
 
 Requested 2026-12-25, from Replay Theater:
@@ -175,7 +175,7 @@ What building it taught:
 | Tree | `Enter` | Open file, or toggle folder |
 | Tree | `Shift+Enter` | Insert `@path`; folders insert `@dir/` |
 | Tree | `m`, then `Shift+Enter` | Mark several files, then insert them all |
-| Tree | `/`, then `n` / `N` or `p` | Search, next, previous |
+| Tree | `/`, then `n` / `N` | Search, next, previous |
 | Tree | `]g` / `[g` | Next / previous git-changed file |
 | Tree | `H`, `I`, `R`, `y` | Toggle hidden, toggle ignored, refresh, copy path |
 | Tree | `Esc` or `q` | Back to the prompt, tree stays open |
@@ -191,7 +191,7 @@ What building it taught:
 | Viewer | `Space Esc` | Close the file |
 | Prompt | `Space Space r` | Open the replay of Claude's last edits |
 | Tree, viewer | `Space r` | Same |
-| Replay | `n` or `l` / `p` or `h` | Next / previous step |
+| Replay | `n` or `l` / `N` or `h` | Next / previous step |
 | Replay | `gg` / `G` / `3G` | First / last / third step |
 | Replay | `]f` / `[f` | Next / previous file |
 | Replay | `[t` / `]t` | Earlier / later turn |

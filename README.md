@@ -6,6 +6,7 @@ Point at code and it lands in your message. Change code and Claude is told about
 
 ![A file open over the conversation, with the file tree and Source Control on the right](docs/images/editor.png)
 
+- [Features](#features)
 - [Installation](#installation)
 - [First five minutes](#first-five-minutes)
 - [Usage](#usage)
@@ -17,6 +18,18 @@ Point at code and it lands in your message. Change code and Claude is told about
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 
+## Features
+
+- **Files:** a tree with Git colors, search, marking, and toggles for dotfiles and ignored files.
+- **File search and text search:** find a file from a few letters, or any text in the project.
+- **Editor:** Vim motions, operators, text objects, visual modes, undo and repeat, with syntax highlighting for 24 languages and marks for changed lines.
+- **Source Control:** stage, commit, push, pull, fetch, discard with undo, and branches. Claude can draft the commit message.
+- **Diff:** side by side or in one column. Stage or discard a file, one change, or only the lines you select.
+- **Replay:** step through the edits Claude made, turn by turn.
+- **Context for Claude:** add files, folders, lines or diffs to your message with one key. Claude is told about files you edit and commits you make.
+- **Safe by default:** nothing unsaved or changed on disk is overwritten silently, and discards keep a copy.
+- **Keyboard and mouse:** everything has a key, and files, changes and buttons can be clicked.
+
 ## Installation
 
 ### Requirements
@@ -24,7 +37,7 @@ Point at code and it lands in your message. Change code and Claude is told about
 - Claude Code with mod support. Canopy is built and tested on 2.1.358; check yours with `claude --version`.
 - The fullscreen interface: run `/tui fullscreen` in Claude Code.
 - Git, for Source Control and change marks. The file tree and editor work without it.
-- 110 columns or more to dock the sidebar on the right. In a narrower terminal it shows above the prompt while you use it.
+- 144 columns or more for the sidebar to open by itself with a new session, and 110 or more to dock it on the right with `/canopy`. In a narrower terminal it shows above the prompt while you use it.
 
 Tested on macOS. Linux, Windows and tmux are not tested yet.
 
@@ -79,7 +92,7 @@ claude plugin marketplace remove canopy
 
 ## First five minutes
 
-1. At the prompt press `Space` twice, then `e`. The sidebar opens and the file tree has the keys. `/canopy` does the same.
+1. The sidebar is open when a session starts, and the prompt has the keys. Press `Space` twice, then `e`, to move to the file tree. `/canopy` does the same.
 2. Move with `j` and `k`, open folders with `l`, and press `Enter` on a file.
 3. In the file, press `V`, select some lines with `j`, and press `Shift+Enter`. `@path#L3-7` is now in your message.
 4. Press `Space p` to go back to the prompt, and type your question.
@@ -96,6 +109,9 @@ The tree follows your project, with the same colors as VS Code: yellow for modif
 - **Add a file to your message:** press `a` or `Shift+Enter` on it.
 - **Add several:** press `m` on each one to mark it, then `a` once.
 - **Add a folder:** press `a` on the folder.
+- **Jump between changed files:** `]g` and `[g`.
+- **Show more or less:** `H` for dotfiles, `I` for ignored files, `W` closes all folders.
+- **Copy a path:** `y`.
 
 ### Search
 
@@ -110,7 +126,7 @@ Search works the same way in Source Control, where `s`, `S` and `x` then act on 
 
 ![File search](docs/images/file-search.png)
 
-`Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again opens one.
+`Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again opens one. Files you opened recently rank higher.
 
 ### Text search
 
@@ -131,6 +147,9 @@ Files open over the top 70% of the conversation, with syntax highlighting and ma
 
 - **Add lines to your message:** select them, then press `Shift+Enter`. Without a selection it adds the current line.
 - **Save:** `Space w` or `:w`. Claude learns about the edit with your next message.
+- **Copy:** `y` also copies to the system clipboard.
+- **See your changes:** marks show lines changed since the last commit. `]c` and `[c` go through them.
+- **Changed on disk:** a file without unsaved work reloads by itself. Otherwise Canopy tells you, and you choose `:e!` (load it) or `:w!` (keep yours).
 - **Close:** `Space Esc` or `:q`. Canopy asks first when there are unsaved changes.
 - **Come back:** press `Space` three times at the prompt.
 
@@ -139,11 +158,14 @@ Files open over the top 70% of the conversation, with syntax highlighting and ma
 ![Writing a commit message in Source Control](docs/images/source-control.png)
 
 - **Stage:** `s` on a file or on a section title. `S` or `+` stages everything, `U` or `-` unstages everything. The `+` and `−` beside the section titles do the same for that section with a click.
-- **Commit:** press `c`, write the message, press `Enter` to reach the buttons, and `Enter` again to commit. `Tab` moves to the next button.
+- **Commit:** press `c`, write the message (`Shift+Enter` for a new line), press `Enter` to reach the buttons, and `Enter` again to commit. `Tab` moves to the next button.
 - **Push:** the second button, or `gp`. It only pushes. For a branch that is not on the remote yet it reads **Publish Branch**, and asks before it creates one.
 - **Commit message by Claude:** `Space g` drafts one from your changes.
 - **Branches:** `b` opens a list. Type to filter it, or type a new name to create that branch. `Enter` moves into the list, and `Enter` again switches.
-- **Pull, fetch:** `gl`, `gf`.
+- **Switch with uncommitted work:** when Git refuses, Canopy offers to stash the changes first.
+- **Pull, fetch:** `gl`, `gf`. Pull only fast-forwards; it never creates a merge commit.
+- **Conflicts:** conflicted files are listed first. Open one, fix it, save, then stage it with `s`.
+- **Several files:** mark them with `m`, then `s`, `x` or `a` acts on all of them.
 - **Discard:** `x` asks first. `u` brings the last discard back.
 
 ### Diff
@@ -152,15 +174,17 @@ Files open over the top 70% of the conversation, with syntax highlighting and ma
 
 Old on the left, new on the right. A narrow window gets one column. `n` and `N` go to the next and previous change. Press `s` to stage the change under the cursor, or select lines with `V` first to stage only those. `Enter` opens the file at that line for editing.
 
+`x` discards the change or the selected lines, after asking. `t` changes between two columns and one, and `f` between the whole file and only the changes. `Shift+Enter` adds the selected lines to your message.
+
 ### Replay
 
 ![The replay of an edit by Claude](docs/images/replay.png)
 
-After Claude edits files, a line above the prompt shows how many edits there were. Press `Space Space r` to step through them one by one: `n` for the next, `p` or `N` for the previous, `P` to play them all. `Shift+Enter` adds an edit to your message, so you can ask about it.
+After Claude edits files, a line above the prompt shows how many edits there were. Press `Space Space r` to step through them one by one: `n` for the next, `N` for the previous, `P` to play them all. `]f` goes to the next file and `[t` to the previous turn; up to 20 turns with edits are kept, including edits by subagents. `/replay` opens it too. `Shift+Enter` adds an edit to your message, so you can ask about it.
 
 ### Mouse
 
-Click a file, folder, change, button or the message box. Drag in a file to select text.
+Click a file, folder, change, button or the message box. Click `+` or `−` beside a section to stage or unstage it. Drag in a file to select text.
 
 ## Keybindings
 
@@ -180,15 +204,26 @@ Press `Space` twice, then:
 | `x` | Remove the last attachment |
 | `?` | All keys |
 
+`/canopy` opens the files and `/replay` opens the replay.
+
+**One key instead of three.** Run `/keybindings` and add a key for `/canopy` to the `Chat` bindings. Your draft stays as it is:
+
+```json
+{ "context": "Chat", "bindings": { "ctrl+q": "command:canopy" } }
+```
+
 ### In every Canopy view
 
-`Space` is the leader key. `Space e`, `s`, `f`, `t`, `b` and `r` open the same places as above.
+`Space` is the leader key. `Space e`, `s`, `f`, `t`, `b` and `r` open the same places as above. Extra spaces do nothing, so `Space Space e` works here too.
 
 While you type in a commit message or a search, press `Space` twice and then the key, as at the prompt. The two spaces are removed from your text. In the file editor's insert mode, spaces are always text.
 
 | Key | Action |
 | --- | --- |
 | `Space p` | Back to the prompt; everything stays open |
+| `Space o` | Back to the last file |
+| `Space g` | Let Claude draft the commit message |
+| `Space ?` | All keys |
 | `Space Esc` | Close the open file or diff |
 | `Space q` | Close Canopy |
 | `Space a` | Add the whole file, or a file's diff in Source Control |
@@ -200,7 +235,7 @@ While you type in a commit message or a search, press `Space` twice and then the
 | --- | --- |
 | `j` `k` `gg` `G` `Ctrl+F` `Ctrl+B` | Move |
 | `l` `h` | Open, close a folder |
-| `Enter` | Open |
+| `Enter` | Open a file; open or close a folder |
 | `a` or `Shift+Enter` | Add `@path` to your message |
 | `m` | Mark |
 | `/` | Search |
@@ -210,25 +245,26 @@ While you type in a commit message or a search, press `Space` twice and then the
 | `W` | Close all folders |
 | `R` | Refresh |
 | `Tab` | To Source Control |
-| `Esc` | Clear marks, then back to the prompt |
+| `Esc` or `q` | Back to the prompt; `Esc` clears marks first |
 
 ### Search results
 
 | Key | Action |
 | --- | --- |
 | `Enter` while typing | Move into the matches |
-| `j` `k` or `n` `p` | Move |
+| `j` `k` or `n` `N` | Move |
 | `a` or `Shift+Enter` | Add the file, or all marked files |
 | `m` | Mark and go to the next one |
 | `Enter` | Open |
 | `/` | New search |
+| `i` | Change the search |
 | `Esc` | Back to the full list |
 
 ### File
 
 | Key | Action |
 | --- | --- |
-| Vim keys | Move, edit, select |
+| Vim keys | Move, edit, select; see below |
 | `Shift+Enter` | Add the selection, or the line |
 | `Space w` or `:w` | Save |
 | `:w!` `:e!` | Keep your version, load the one on disk |
@@ -237,11 +273,27 @@ While you type in a commit message or a search, press `Space` twice and then the
 | `Space d` `Space u` | Half a page down, up |
 | `Ctrl+W l` `Ctrl+W j` | To the sidebar, to the prompt |
 
+Vim keys that work:
+
+| Kind | Keys |
+| --- | --- |
+| Move | `h` `j` `k` `l` `w` `b` `e` `W` `B` `E` `0` `^` `$` `gg` `G` `{` `}` `%` `f` `t` `F` `T` `;` `,` `H` `M` `L` |
+| Scroll | `Ctrl+F` `Ctrl+B` `Ctrl+E` `Ctrl+Y` `zz` `zt` `zb` |
+| Search | `/` `?` `n` `N` `*` |
+| Operators | `d` `c` `y` `>` `<` with a motion or text object, or doubled as in `dd` |
+| Text objects | `i` or `a` with `w` `W` `p`, quotes and brackets |
+| Edit | `i` `a` `I` `A` `o` `O` `x` `X` `r` `s` `S` `C` `D` `Y` `p` `P` `J` `~` |
+| Select | `v` `V` `Ctrl+V`; `o` goes to the other end, `u` and `U` change case |
+| Repeat and undo | `.` `u` `Ctrl+R`, and counts such as `3dd` |
+| Commands | `:w` `:q` `:wq` `:x` `:e` `:noh` `:42` `:$`, and `:w!` `:q!` `:wq!` `:e!` |
+
 ### Source Control
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Diff |
+| `Enter` | Diff, or fold a section |
+| `{` `}` | Previous, next section |
+| `/` | Search |
 | `o` | Open the file |
 | `s` | Stage or unstage |
 | `S` or `+` | Stage all |
@@ -252,6 +304,9 @@ While you type in a commit message or a search, press `Space` twice and then the
 | `c` | Write the commit message |
 | `gc` `gp` `gl` `gf` | Commit, push or publish, pull, fetch |
 | `b` | Branches |
+| `R` | Refresh |
+| `Tab` | To Files |
+| `Esc` or `q` | Back to the prompt; `Esc` clears marks and the search first |
 | `Space g` | Let Claude draft the message |
 
 ### Diff
@@ -271,19 +326,20 @@ While you type in a commit message or a search, press `Space` twice and then the
 
 | Key | Action |
 | --- | --- |
-| `n`, `p` or `N` | Next, previous edit |
+| `n` `N` | Next, previous edit |
 | `gg` `G` `3G` | First, last, third edit |
 | `]f` `[f` | Next, previous file |
 | `]t` `[t` | Next, previous turn |
 | `P` | Play or pause |
+| `Shift+Enter` | Add the selection, or the line, to your message |
 | `Enter` | Open the file here |
 | `q` | Close |
 
 ## What Claude receives
 
 - The `@path` references you add. You see them in your message.
-- Text you selected where a line reference would be wrong, for example in a file with unsaved changes. It shows as a chip above the prompt.
-- The diff of files you saved in Canopy. It shows as a chip and is sent once.
+- Text you selected where a line reference would be wrong, for example in a file with unsaved changes, part of a line, or the old side of a diff. It shows as a chip above the prompt.
+- The diff of files you saved in Canopy. It shows as a chip and is sent once. For very large edits Claude gets the changed line numbers instead.
 - One line after you commit, pull, stash, discard or switch branches in Canopy.
 
 `Space Space x` removes the last chip before you send.

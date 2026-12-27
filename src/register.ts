@@ -1,6 +1,6 @@
 import type { ClientKeyEvent, On, PluginOptions, PromptEditInput, PromptEditResult } from 'claude-code'
 import { chipLabel, describeChips } from './app/context.ts'
-import { filesKey, focusOn, handleKey, hasReplay, moveSection, pressButton, runLeader, scmKey, typeText } from './app/control.ts'
+import { filesKey, focusOn, handleKey, hasReplay, moveSection, openAtStart, pressButton, runLeader, scmKey, typeText } from './app/control.ts'
 import { messageOf, say, start } from './app/feedback.ts'
 import { isPrintable, KEY_REPEAT_MS, keyName, LEADER_MS } from './app/keys.ts'
 import { acceptPicker } from './app/picker.ts'
@@ -265,6 +265,7 @@ async function setUp($: EngineInterface): Promise<void> {
   // Without git installed, files, editor and replay still work
   await findRepo($).catch(() => undefined)
   $.clock.every(POLL_MS, () => poll($))
+  start($, openAtStart($))
 }
 
 /** Notices changes by Claude, Git and other programs while something of Canopy is on screen. */

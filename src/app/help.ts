@@ -5,7 +5,8 @@ export const HELP = `Anywhere at the prompt: press Space twice, then
   x  drop the last attachment                ?  this page
 
 In every Canopy view, Space is the leader key
-  Space e / s / f / t / b / r  the same places as above
+  Space e / s / f / t / b / r  the same places as above. Extra spaces do nothing
+  Space o       back to the last file
   In a text field (commit message, searches) press Space twice, as at the prompt
   Space p       back to the prompt, everything stays open
   Space Esc     close the open file or diff
@@ -22,7 +23,7 @@ Files
 
 Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
-  j k  n p      move                       Enter   open
+  j k  n N      move                       Enter   open
   a             add @path                  m       mark several, then a
   Text search lists the matching lines under each file. Enter opens the file
   at the match, n and N go to the next and previous one, Space t back to the list
@@ -51,6 +52,6 @@ Diff
   f  whole file or only changes          Enter  edit here     q  close
 
 Replay
-  n p  step (N = p)  gg G 3G  first, last, third
+  n N  step          gg G 3G  first, last, third
   ]f [f  file        ]t [t  turn         P  play or pause
   Enter  open the file here              q  close`

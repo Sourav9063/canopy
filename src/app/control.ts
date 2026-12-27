@@ -31,6 +31,8 @@ export function handleKey($: EngineInterface, key: string): boolean {
   if (isTyping()) return typeKey($, key)
   app.notice = undefined
   if (app.hasLeader) {
+    // Two spaces lead at the prompt, so a second one here is habit
+    if (key === ' ') return true
     app.hasLeader = false
     runLeader($, key)
     return true
@@ -84,8 +86,25 @@ export async function openSidebar($: EngineInterface): Promise<void> {
     app.sidebarSeat = 'band'
     return
   }
-  const opened = await $.ui.open({ id: PANE_ID, title: 'Canopy', columns: app.options.sidebarWidth, rows: 16, backgroundColor: 'transparent' })
+  const opened = await openPane($)
   app.sidebarSeat = opened.isPlaced ? 'pane' : 'band'
+}
+
+/** Shows the sidebar beside a new session, where Claude Code has room to dock it unasked. The prompt keeps the keyboard. */
+export async function openAtStart($: EngineInterface): Promise<void> {
+  const { isPlaced } = await openPane($)
+  // The user was faster, and their own request decided where the sidebar goes
+  if (app.isSidebarOpen) return
+  // An undrawn pane would show up by itself once the window is wider
+  if (!isPlaced) return $.ui.close({ id: PANE_ID })
+  app.isSidebarOpen = true
+  touch()
+  await Promise.all([refreshStatus($), pollDirs($)])
+  touch()
+}
+
+function openPane($: EngineInterface) {
+  return $.ui.open({ id: PANE_ID, title: 'Canopy', columns: app.options.sidebarWidth, rows: 16, backgroundColor: 'transparent' })
 }
 
 function toPrompt(): boolean {
@@ -104,7 +123,7 @@ export function runLeader($: EngineInterface, key: string): void {
     case 't': return start($, Promise.all([openTextSearch($), openSidebar($)]))
     case 'b': return start($, Promise.all([openBranches($), openSidebar($)]))
     case 'r': return leaveFile($, () => start($, openReplay($)))
-    case ' ': return start($, returnToFile($))
+    case ' ': case 'o': return start($, returnToFile($))
     case '?': return leaveFile($, () => start($, showHelp($)))
     case 'p': toPrompt(); return
     case 'x': return removeLastChip($)
@@ -337,7 +356,7 @@ function pickerListKey($: EngineInterface, key: string): boolean {
   app.prefix = ''
   switch (key) {
     case 'n': picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1); return true
-    case 'N': case 'p': picker.cursor = Math.max(0, picker.cursor - 1); return true
+    case 'N': picker.cursor = Math.max(0, picker.cursor - 1); return true
     case 'a': case 'S-Enter': addPicked($); return true
     case 'm': {
       const item = picker.items[picker.cursor]
@@ -471,7 +490,7 @@ function resultsKey($: EngineInterface, key: string): boolean {
   const path = name === undefined ? undefined : joinPath(app.cwd, name)
   switch (key) {
     case 'n': results.cursor = results.cursor === last ? 0 : results.cursor + 1; return true
-    case 'N': case 'p': results.cursor = results.cursor === 0 ? Math.max(0, last) : results.cursor - 1; return true
+    case 'N': results.cursor = results.cursor === 0 ? Math.max(0, last) : results.cursor - 1; return true
     case 'Enter': case 'l': case 'Right':
       if (path !== undefined) leaveFile($, () => start($, openFile($, path)))
       return true
@@ -577,7 +596,7 @@ export function scmKey($: EngineInterface, key: string): boolean {
       scm.query = ''
       return true
     case 'n': scm.cursor = Math.min(rows.length - 1, scm.cursor + 1); return true
-    case 'N': case 'p': scm.cursor = Math.max(0, scm.cursor - 1); return true
+    case 'N': scm.cursor = Math.max(0, scm.cursor - 1); return true
     case '}': case '{': {
       const heads = rows.flatMap((r, at) => (r.type === 'section' ? [at] : []))
       scm.cursor = (key === '}' ? heads.find((at) => at > scm.cursor) : heads.findLast((at) => at < scm.cursor)) ?? scm.cursor
@@ -752,7 +771,7 @@ function replayKey($: EngineInterface, view: DiffView, key: string): boolean {
   switch (key) {
     case ']': case '[': app.prefix = key; return true
     case 'n': case 'l': case 'Right': step(1); return true
-    case 'p': case 'N': case 'h': case 'Left': step(-1); return true
+    case 'N': case 'h': case 'Left': step(-1); return true
     case 'g':
       if (prefix === 'g') start($, openReplay($, turn, 0))
       else app.prefix = 'g'

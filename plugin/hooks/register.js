@@ -12352,7 +12352,8 @@ var HELP = `Anywhere at the prompt: press Space twice, then
   x  drop the last attachment                ?  this page
 
 In every Canopy view, Space is the leader key
-  Space e / s / f / t / b / r  the same places as above
+  Space e / s / f / t / b / r  the same places as above. Extra spaces do nothing
+  Space o       back to the last file
   In a text field (commit message, searches) press Space twice, as at the prompt
   Space p       back to the prompt, everything stays open
   Space Esc     close the open file or diff
@@ -12369,7 +12370,7 @@ Files
 
 Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
-  j k  n p      move                       Enter   open
+  j k  n N      move                       Enter   open
   a             add @path                  m       mark several, then a
   Text search lists the matching lines under each file. Enter opens the file
   at the match, n and N go to the next and previous one, Space t back to the list
@@ -12398,7 +12399,7 @@ Diff
   f  whole file or only changes          Enter  edit here     q  close
 
 Replay
-  n p  step (N = p)  gg G 3G  first, last, third
+  n N  step          gg G 3G  first, last, third
   ]f [f  file        ]t [t  turn         P  play or pause
   Enter  open the file here              q  close`;
 
@@ -12626,6 +12627,7 @@ function handleKey($, key2) {
   if (isTyping()) return typeKey($, key2);
   app.notice = void 0;
   if (app.hasLeader) {
+    if (key2 === " ") return true;
     app.hasLeader = false;
     runLeader($, key2);
     return true;
@@ -12670,8 +12672,20 @@ async function openSidebar($) {
     app.sidebarSeat = "band";
     return;
   }
-  const opened = await $.ui.open({ id: PANE_ID, title: "Canopy", columns: app.options.sidebarWidth, rows: 16, backgroundColor: "transparent" });
+  const opened = await openPane($);
   app.sidebarSeat = opened.isPlaced ? "pane" : "band";
+}
+async function openAtStart($) {
+  const { isPlaced } = await openPane($);
+  if (app.isSidebarOpen) return;
+  if (!isPlaced) return $.ui.close({ id: PANE_ID });
+  app.isSidebarOpen = true;
+  touch();
+  await Promise.all([refreshStatus($), pollDirs($)]);
+  touch();
+}
+function openPane($) {
+  return $.ui.open({ id: PANE_ID, title: "Canopy", columns: app.options.sidebarWidth, rows: 16, backgroundColor: "transparent" });
 }
 function toPrompt() {
   if (app.picker && app.picker.kind !== "text") app.picker = void 0;
@@ -12694,6 +12708,7 @@ function runLeader($, key2) {
     case "r":
       return leaveFile($, () => start($, openReplay($)));
     case " ":
+    case "o":
       return start($, returnToFile($));
     case "?":
       return leaveFile($, () => start($, showHelp($)));
@@ -12923,7 +12938,6 @@ function pickerListKey($, key2) {
       picker.cursor = Math.min(picker.items.length - 1, picker.cursor + 1);
       return true;
     case "N":
-    case "p":
       picker.cursor = Math.max(0, picker.cursor - 1);
       return true;
     case "a":
@@ -13098,7 +13112,6 @@ function resultsKey($, key2) {
       results.cursor = results.cursor === last ? 0 : results.cursor + 1;
       return true;
     case "N":
-    case "p":
       results.cursor = results.cursor === 0 ? Math.max(0, last) : results.cursor - 1;
       return true;
     case "Enter":
@@ -13237,7 +13250,6 @@ function scmKey($, key2) {
       scm.cursor = Math.min(rows.length - 1, scm.cursor + 1);
       return true;
     case "N":
-    case "p":
       scm.cursor = Math.max(0, scm.cursor - 1);
       return true;
     case "}":
@@ -13442,7 +13454,6 @@ function replayKey($, view, key2) {
     case "Right":
       step(1);
       return true;
-    case "p":
     case "N":
     case "h":
     case "Left":
@@ -14193,7 +14204,7 @@ function hints(view, vim) {
   if (vim.isVisual) return view.kind === "diff" && view.source.type === "change" ? "S-Enter add  s stage lines" : "S-Enter add to message";
   if (view.kind === "text") return "q close";
   if (view.kind === "file") return "S-Enter add  Spc w save  Spc Esc close";
-  if (view.source.type === "replay") return "n next  p/N prev  P play  Enter open  S-Enter add  q close";
+  if (view.source.type === "replay") return "n next  N prev  P play  Enter open  S-Enter add  q close";
   return `${view.source.change.section === "staged" ? "s unstage" : "s stage  x discard"}  n change  ]f file  Enter edit  q close`;
 }
 
@@ -14420,6 +14431,7 @@ async function setUp($) {
   await $.command.register({ name: "replay", description: "Step through Claude's last edits" }).catch(() => void 0);
   await findRepo($).catch(() => void 0);
   $.clock.every(POLL_MS, () => poll($));
+  start($, openAtStart($));
 }
 async function poll($) {
   if (isPolling || !app.isSidebarOpen && !app.view) return;

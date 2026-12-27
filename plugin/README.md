@@ -19,7 +19,7 @@ Then restart Claude Code.
 2. In VS Code, run `/terminal-setup` once so that `Shift+Enter` works.
 3. At the prompt press `Space` twice, then `e`. Or run `/canopy`.
 
-From 110 columns the sidebar docks on the right. In a narrower terminal it shows above the prompt while you use it.
+From 144 columns the sidebar opens with every new session. From 110 columns it docks on the right. In a narrower terminal it shows above the prompt while you use it.
 
 ## Keys
 
@@ -44,7 +44,7 @@ Inside Canopy, `Space` is the leader key; in a commit message or a search, press
 - **File:** Vim motions, operators, text objects and visual modes. `Shift+Enter` adds the selected lines. `Space w` saves, `Space Esc` closes.
 - **Source Control:** `Enter` for a side-by-side diff, `s` to stage, `c` to write a message, `gc` to commit, `gp` to push, `x` to discard and `u` to undo that.
 - **Diff:** `s` stages the change under the cursor or only the selected lines. `n` and `N` go to the next and previous change, `]f` to the next file.
-- **Replay:** `n` goes to Claude's next edit, `p` or `N` to the previous one.
+- **Replay:** `n` goes to Claude's next edit, `N` to the previous one.
 
 ## What Claude receives
 
