@@ -1,5 +1,5 @@
 import { app, type EngineInterface } from '../app/state.ts'
-import { git, runGit } from '../io/git.ts'
+import { git, GitError, runGit } from '../io/git.ts'
 import { baseName, dirName, joinPath } from '../io/paths.ts'
 import { parseStatus, type Change } from './status.ts'
 
@@ -63,6 +63,23 @@ export async function stage($: EngineInterface, changes: readonly Change[]): Pro
 
 export async function unstage($: EngineInterface, changes: readonly Change[]): Promise<void> {
   if (changes.length > 0) await git($, ['reset', '-q', '--', ...pathsOf(changes)], { cwd: repoRoot() })
+}
+
+/** The conflicted files whose text on disk still holds conflict markers. */
+export async function filesWithMarkers($: EngineInterface, changes: readonly Change[]): Promise<string[]> {
+  const paths = changes.filter((c) => c.section === 'conflicts').map((c) => c.path)
+  if (paths.length === 0) return []
+  const args = ['grep', '-l', '-z', '-I', '-E', '--no-color', '-e', '^(<{7}|>{7})( |$)', '--', ...paths]
+  const found = await runGit($, args, { cwd: repoRoot(), isBackground: true })
+  // 1 is how grep says that nothing matched
+  if (found.exitCode > 1) throw new GitError(args, found)
+  // Git names a conflicted file once for each side
+  return [...new Set(found.stdout.split('\0').filter((path) => path !== ''))]
+}
+
+/** Whether Git waits for a commit that finishes a merge. */
+export async function isMerging($: EngineInterface): Promise<boolean> {
+  return $.fs.exists(joinPath(app.scm.gitDir, 'MERGE_HEAD'))
 }
 
 /** A rename is two paths to Git, and leaving one out would split it. */

@@ -172,14 +172,14 @@ Files open over the top 70% of the conversation, with syntax highlighting and ma
 
 ![Writing a commit message in Source Control](docs/images/source-control.png)
 
-- **Stage:** `s` on a file or on a section title. `S` or `+` stages everything, `U` or `-` unstages everything. The `+` and `−` beside the section titles do the same for that section with a click.
+- **Stage:** `s` on a file or on a section title. `S` or `+` stages everything except conflicts, `U` or `-` unstages everything. The `+` and `−` beside the section titles do the same for that section with a click.
 - **Commit:** press `c`, write the message (`Shift+Enter` for a new line), press `Enter` to reach the buttons, and `Enter` again to commit. `Tab` moves to the next button.
 - **Push:** the second button, or `gp`. It only pushes. For a branch that is not on the remote yet it reads **Publish Branch**, and asks before it creates one.
 - **Commit message by Claude:** `Space g` drafts one from your changes.
 - **Branches:** `b` opens a list. Type to filter it, or type a new name to create that branch. `Enter` moves into the list, and `Enter` again switches.
 - **Switch with uncommitted work:** when Git refuses, Canopy offers to stash the changes first.
 - **Pull, fetch:** `gl`, `gf`. Pull only fast-forwards; it never creates a merge commit.
-- **Conflicts:** conflicted files are listed first. Open one, fix it, save, then stage it with `s`.
+- **Conflicts:** conflicted files are listed first. Open one, fix it, save, then stage it with `s`. Canopy asks first when conflict markers are left in the file. Commit once all are staged, also when nothing differs from your branch any more: that finishes the merge.
 - **Several files:** mark them with `m`, then `s`, `x` or `a` acts on all of them.
 - **Discard:** `x` asks first. `u` brings the last discard back.
 

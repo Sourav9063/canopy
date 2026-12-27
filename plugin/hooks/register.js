@@ -2335,6 +2335,17 @@ async function stage($, changes) {
 async function unstage($, changes) {
   if (changes.length > 0) await git($, ["reset", "-q", "--", ...pathsOf(changes)], { cwd: repoRoot() });
 }
+async function filesWithMarkers($, changes) {
+  const paths = changes.filter((c) => c.section === "conflicts").map((c) => c.path);
+  if (paths.length === 0) return [];
+  const args = ["grep", "-l", "-z", "-I", "-E", "--no-color", "-e", "^(<{7}|>{7})( |$)", "--", ...paths];
+  const found = await runGit($, args, { cwd: repoRoot(), isBackground: true });
+  if (found.exitCode > 1) throw new GitError(args, found);
+  return [...new Set(found.stdout.split("\0").filter((path) => path !== ""))];
+}
+async function isMerging($) {
+  return $.fs.exists(joinPath(app.scm.gitDir, "MERGE_HEAD"));
+}
 function pathsOf(changes) {
   return changes.flatMap((c) => c.origPath === void 0 ? [c.path] : [c.path, c.origPath]);
 }
@@ -2482,6 +2493,7 @@ async function commit($) {
   if (changesIn("conflicts").length > 0) throw new Error("Resolve the conflicts first");
   const shown = scm.status?.stagedKey ?? "";
   if (changesIn("staged").length > 0) return commitStaged($, message, shown);
+  if (await isMerging($)) return commitStaged($, message, shown);
   const changes = changesIn("changes");
   if (changes.length === 0) throw new Error("Nothing to commit");
   ask(`Nothing is staged. Stage all ${changes.length} changes and commit?  y / n`, () => {
@@ -2501,7 +2513,8 @@ async function commitStaged($, message, shown) {
     app.scm.button = void 0;
     app.focus = app.focus === "commit" ? "scm" : app.focus;
     const id = (await git($, ["rev-parse", "--short", "HEAD"], { cwd: repoRoot() })).trim();
-    app.notes.push(`The user committed ${count} ${count === 1 ? "file" : "files"} as ${id} on ${app.scm.status?.branch ?? "the current branch"}.`);
+    const what = count === 0 ? "the merge" : `${count} ${count === 1 ? "file" : "files"}`;
+    app.notes.push(`The user committed ${what} as ${id} on ${app.scm.status?.branch ?? "the current branch"}.`);
     say($, `Committed ${id}`);
   });
 }
@@ -13321,7 +13334,7 @@ function scmKey($, key2) {
       return true;
     case "S":
     case "+":
-      start($, stage($, [...shownIn("changes"), ...shownIn("conflicts")]).then(() => refreshStatus($)));
+      start($, stageAll($));
       return true;
     case "U":
     case "-":
@@ -13387,9 +13400,20 @@ function scmKey($, key2) {
 async function stageSelected($, row) {
   const changes = selectedChanges(row);
   const isUnstage = changes.every((c) => c.section === "staged");
-  await (isUnstage ? unstage($, changes) : stage($, changes.filter((c) => c.section !== "staged")));
-  app.scm.marks.clear();
+  const work = async () => {
+    await (isUnstage ? unstage($, changes) : stage($, changes.filter((c) => c.section !== "staged")));
+    app.scm.marks.clear();
+    await refreshStatus($);
+  };
+  const unresolved = await filesWithMarkers($, changes);
+  if (unresolved.length === 0) return work();
+  const what = unresolved.length === 1 ? `${baseName(unresolved[0])} still has` : `${unresolved.length} files still have`;
+  ask(`${what} conflict markers. Stage anyway?  y / n`, () => start($, work()));
+}
+async function stageAll($) {
+  await stage($, shownIn("changes"));
   await refreshStatus($);
+  if (shownIn("conflicts").length > 0) say($, "Conflicts are left out. Stage them with s once resolved");
 }
 function askDiscard($, row) {
   const changes = selectedChanges(row).filter((c) => c.section === "changes");

@@ -1,6 +1,6 @@
 import { baseName, joinPath, relativePath } from '../io/paths.ts'
 import { commit, draftMessage, fetchRemote, pull, push } from '../scm/commands.ts'
-import { changeKey, changePath, discardFile, refreshStatus, stage, undoDiscard, unstage } from '../scm/repo.ts'
+import { changeKey, changePath, discardFile, filesWithMarkers, refreshStatus, stage, undoDiscard, unstage } from '../scm/repo.ts'
 import { allChanges, changesIn, scmRows, shownIn, type ScmRow } from '../scm/rows.ts'
 import type { Change, Section } from '../scm/status.ts'
 import { latestTurn, openReplay, play, stepFile, stepReplay, stepTurn } from '../replay/player.ts'
@@ -589,7 +589,7 @@ export function scmKey($: EngineInterface, key: string): boolean {
       if (row?.type === 'change') leaveFile($, () => start($, openFile($, changePath(row.change))))
       return true
     case 's': start($, stageSelected($, row)); return true
-    case 'S': case '+': start($, stage($, [...shownIn('changes'), ...shownIn('conflicts')]).then(() => refreshStatus($))); return true
+    case 'S': case '+': start($, stageAll($)); return true
     case 'U': case '-': start($, unstage($, shownIn('staged')).then(() => refreshStatus($))); return true
     case 'x': askDiscard($, row); return true
     case 'u': start($, undoDiscard($).then((path) => refreshStatus($).then(() => say($, `Restored ${baseName(path)}`)))); return true
@@ -632,9 +632,22 @@ async function stageSelected($: EngineInterface, row: ScmRow | undefined): Promi
   const changes = selectedChanges(row)
   // One press does one thing: a mixed selection is staged, a staged one is unstaged
   const isUnstage = changes.every((c) => c.section === 'staged')
-  await (isUnstage ? unstage($, changes) : stage($, changes.filter((c) => c.section !== 'staged')))
-  app.scm.marks.clear()
+  const work = async () => {
+    await (isUnstage ? unstage($, changes) : stage($, changes.filter((c) => c.section !== 'staged')))
+    app.scm.marks.clear()
+    await refreshStatus($)
+  }
+  const unresolved = await filesWithMarkers($, changes)
+  if (unresolved.length === 0) return work()
+  const what = unresolved.length === 1 ? `${baseName(unresolved[0]!)} still has` : `${unresolved.length} files still have`
+  ask(`${what} conflict markers. Stage anyway?  y / n`, () => start($, work()))
+}
+
+/** Staging marks a conflict as resolved, so that takes a key press meant for it. */
+async function stageAll($: EngineInterface): Promise<void> {
+  await stage($, shownIn('changes'))
   await refreshStatus($)
+  if (shownIn('conflicts').length > 0) say($, 'Conflicts are left out. Stage them with s once resolved')
 }
 
 function askDiscard($: EngineInterface, row: ScmRow | undefined): void {

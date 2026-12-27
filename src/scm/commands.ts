@@ -6,7 +6,7 @@ import { joinPath, relativePath } from '../io/paths.ts'
 import { placeRow, showView } from '../view/open.ts'
 import { Vim } from '../editor/vim.ts'
 import { HandedOver, runHooked } from './hooked.ts'
-import { refreshStatus, repoRoot, stage } from './repo.ts'
+import { isMerging, refreshStatus, repoRoot, stage } from './repo.ts'
 import { allChanges, changesIn } from './rows.ts'
 
 const MAX_DRAFT_DIFF = 40_000
@@ -50,6 +50,8 @@ export async function commit($: EngineInterface): Promise<void> {
   if (changesIn('conflicts').length > 0) throw new Error('Resolve the conflicts first')
   const shown = scm.status?.stagedKey ?? ''
   if (changesIn('staged').length > 0) return commitStaged($, message, shown)
+  // Conflicts resolved to this branch's own version leave nothing staged, and the merge still needs its commit
+  if (await isMerging($)) return commitStaged($, message, shown)
   const changes = changesIn('changes')
   if (changes.length === 0) throw new Error('Nothing to commit')
   ask(`Nothing is staged. Stage all ${changes.length} changes and commit?  y / n`, () => {
@@ -69,7 +71,8 @@ async function commitStaged($: EngineInterface, message: string, shown: string):
     app.scm.button = undefined
     app.focus = app.focus === 'commit' ? 'scm' : app.focus
     const id = (await git($, ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot() })).trim()
-    app.notes.push(`The user committed ${count} ${count === 1 ? 'file' : 'files'} as ${id} on ${app.scm.status?.branch ?? 'the current branch'}.`)
+    const what = count === 0 ? 'the merge' : `${count} ${count === 1 ? 'file' : 'files'}`
+    app.notes.push(`The user committed ${what} as ${id} on ${app.scm.status?.branch ?? 'the current branch'}.`)
     say($, `Committed ${id}`)
   })
 }
