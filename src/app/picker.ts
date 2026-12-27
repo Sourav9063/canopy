@@ -22,21 +22,32 @@ let branches: PickerItem[] = []
 let textSearches = 0
 /** The query the listed text matches belong to. */
 let textQuery = ''
+/** What that search found, in words. */
+let textSummary = ''
+/** The letters the listed files were ranked by. */
+let fileLetters = ''
 
 export async function openFinder($: EngineInterface): Promise<void> {
   await holdDraft($)
-  showPicker($, 'files', 'File search')
+  openSearch($, 'files', 'File search')
   await loadIndex($)
-  filterPicker($)
+  // Results gone back to stay as they were left
+  if (app.picker?.kind === 'files' && !app.picker.isListing) filterPicker($)
 }
 
-/** Opens the text search, or goes back to its results while they are still listed. */
 export async function openTextSearch($: EngineInterface): Promise<void> {
   await holdDraft($)
-  const { picker } = app
-  if (picker?.kind !== 'text') return showPicker($, 'text', 'Text search')
-  picker.isListing = app.focus !== 'picker' && picker.items.length > 0
+  openSearch($, 'text', 'Text search')
+}
+
+/** Goes back to the last search of this kind as it was left, or starts one. */
+function openSearch($: EngineInterface, kind: 'files' | 'text', title: string): void {
+  const kept = app.searches[kind]
+  if (!kept || (kept.input.text === '' && kept.marks.size === 0)) return showPicker($, kind, title)
+  const isInUse = app.focus === 'picker' && app.picker === kept
+  kept.isListing = !isInUse && kept.items.length > 0
   if (app.focus !== 'picker') app.pickerReturn = app.focus
+  app.picker = kept
   app.focus = 'picker'
   touch()
 }
@@ -61,7 +72,10 @@ export async function openBranches($: EngineInterface): Promise<void> {
 }
 
 function showPicker($: EngineInterface, kind: Picker['kind'], title: string): void {
-  app.picker = { kind, title, summary: '', input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: new Set() }
+  const picker: Picker = { kind, title, summary: '', input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: new Set() }
+  app.picker = picker
+  if (kind !== 'branches') app.searches[kind] = picker
+  if (kind === 'text') textQuery = textSummary = ''
   if (app.focus !== 'picker') app.pickerReturn = app.focus
   app.focus = 'picker'
   filterPicker($)
@@ -70,20 +84,26 @@ function showPicker($: EngineInterface, kind: Picker['kind'], title: string): vo
 function searchSoon($: EngineInterface): void {
   const search = ++textSearches
   $.clock.after(TYPING_PAUSE_MS, () => {
-    if (search === textSearches) start($, findText($))
+    const picker = app.searches.text
+    if (search !== textSearches || !picker) return
+    if (picker.input.text !== textQuery) return start($, findText($))
+    // Back at the listed query, as after two spaces for a command: the matches and the place in them still hold
+    picker.summary = textSummary
+    touch()
   })
 }
 
 async function findText($: EngineInterface): Promise<void> {
-  const { picker } = app
-  if (picker?.kind !== 'text') return
+  // It may finish after the user went elsewhere, for when they come back
+  const picker = app.searches.text
+  if (!picker) return
   const search = ++textSearches
   const query = picker.input.text
   if (query.trim().length < MIN_TEXT_QUERY) return listMatches(picker, query, [], '')
   picker.summary = 'searching…'
   touch()
   const { matches, isCut } = await searchText($, app.cwd, query, app.scm.root !== undefined)
-  if (search !== textSearches || app.picker !== picker) return
+  if (search !== textSearches || app.searches.text !== picker) return
   const files = new Set(matches.map((match) => match.path)).size
   const count = `${matches.length}${isCut ? '+' : ''} in ${files} ${files === 1 ? 'file' : 'files'}`
   listMatches(picker, query, matches, matches.length === 0 ? 'no matches' : count)
@@ -94,6 +114,7 @@ async function findText($: EngineInterface): Promise<void> {
 /** Each file, followed by its matching lines. */
 function listMatches(picker: Picker, query: string, matches: readonly TextMatch[], summary: string): void {
   textQuery = query
+  textSummary = summary
   picker.summary = summary
   picker.cursor = 0
   picker.top = 0
@@ -124,12 +145,18 @@ export function filterPicker($: EngineInterface): void {
   if (!picker) return
   if (picker.kind === 'text') return searchSoon($)
   const query = picker.input.text
-  picker.cursor = 0
-  picker.top = 0
+  const letters = query.replace(/\s/g, '')
+  // Spaces do not change the ranking, and two of them lead to a command
+  if (picker.kind !== 'files' || letters !== fileLetters) {
+    picker.cursor = 0
+    picker.top = 0
+  }
   if (picker.kind === 'files') {
+    fileLetters = letters
     picker.items = rankPaths(query, app.tree.index, app.recent, MAX_RESULTS).map((path) => ({
       label: baseName(path), detail: path.includes('/') ? dirName(path) : '', value: path, action: 'open',
     }))
+    picker.cursor = Math.max(0, Math.min(picker.cursor, picker.items.length - 1))
   } else {
     const byName = new Map(branches.map((item) => [item.value, item]))
     picker.items = rankPaths(query, [...byName.keys()], [], MAX_RESULTS).flatMap((name) => byName.get(name) ?? [])
@@ -139,7 +166,10 @@ export function filterPicker($: EngineInterface): void {
   touch()
 }
 
+/** Ends the search or choice for good; going elsewhere only hides a search. */
 export function closePicker(): void {
+  const { picker } = app
+  if (picker && picker.kind !== 'branches') delete app.searches[picker.kind]
   app.picker = undefined
   app.focus = app.pickerReturn === 'view' && !app.view ? 'prompt' : app.pickerReturn
   touch()

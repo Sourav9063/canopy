@@ -141,6 +141,8 @@ Search works the same way in Source Control, where `s`, `S` and `x` then act on 
 
 `Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again previews one. Files you opened recently rank higher.
 
+File search and text search stay as you left them when you go to the files, Source Control, a file or the prompt. `Space f` or `Space t` brings back the query, the matches, your place and your marks. `/` starts a new search, `i` edits the query, and `Esc` ends the search.
+
 ### Text search
 
 ![Text matches listed under each file](docs/images/text-search.png)

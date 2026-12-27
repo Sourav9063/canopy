@@ -75,7 +75,7 @@ export async function focusOn($: EngineInterface, focus: Focus): Promise<void> {
   // Held already after the leader keys: then nothing is awaited, and the next key finds the new focus
   if (focus !== 'prompt' && !app.isDraftHeld) await holdDraft($)
   // Text matches stay listed beside the file they opened, until the tree is wanted back
-  if (app.picker && (app.picker.kind !== 'text' || focus === 'files')) closePicker()
+  if (app.picker && (app.picker.kind !== 'text' || focus === 'files')) app.picker = undefined
   app.prefix = ''
   app.hasLeader = false
   app.focus = focus === 'view' && !app.view ? 'prompt' : focus

@@ -153,6 +153,8 @@ export const app = {
   },
 
   picker: undefined as Picker | undefined,
+  /** The last file search and text search, to go back to from anywhere until Esc ends them. */
+  searches: {} as { files?: Picker; text?: Picker },
   pickerReturn: 'prompt' as Focus,
 
   chips: [] as Chip[],

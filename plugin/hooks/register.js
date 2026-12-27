@@ -1044,6 +1044,8 @@ var app = {
     discards: []
   },
   picker: void 0,
+  /** The last file search and text search, to go back to from anywhere until Esc ends them. */
+  searches: {},
   pickerReturn: "prompt",
   chips: [],
   notes: [],
@@ -12385,6 +12387,7 @@ Search results: Files, Source Control, file finder, branches
   Text search lists the matching lines under each file. Enter shows the file
   at the match. In the file, n and N go to the next and previous one, Space t back to the list
   Esc           back to the whole list, at the file you were on
+  File and text search stay as you left them until Esc: Space f or t goes back, / starts anew
 
 File
   Vim motions, operators, text objects, counts, visual modes, . u Ctrl+R
@@ -12554,18 +12557,25 @@ var TYPING_PAUSE_MS = 150;
 var branches = [];
 var textSearches = 0;
 var textQuery = "";
+var textSummary = "";
+var fileLetters = "";
 async function openFinder($) {
   await holdDraft($);
-  showPicker($, "files", "File search");
+  openSearch($, "files", "File search");
   await loadIndex($);
-  filterPicker($);
+  if (app.picker?.kind === "files" && !app.picker.isListing) filterPicker($);
 }
 async function openTextSearch($) {
   await holdDraft($);
-  const { picker } = app;
-  if (picker?.kind !== "text") return showPicker($, "text", "Text search");
-  picker.isListing = app.focus !== "picker" && picker.items.length > 0;
+  openSearch($, "text", "Text search");
+}
+function openSearch($, kind, title) {
+  const kept = app.searches[kind];
+  if (!kept || kept.input.text === "" && kept.marks.size === 0) return showPicker($, kind, title);
+  const isInUse = app.focus === "picker" && app.picker === kept;
+  kept.isListing = !isInUse && kept.items.length > 0;
   if (app.focus !== "picker") app.pickerReturn = app.focus;
+  app.picker = kept;
   app.focus = "picker";
   touch();
 }
@@ -12588,7 +12598,10 @@ async function openBranches($) {
   showPicker($, "branches", "Switch branch");
 }
 function showPicker($, kind, title) {
-  app.picker = { kind, title, summary: "", input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: /* @__PURE__ */ new Set() };
+  const picker = { kind, title, summary: "", input: new LineInput(), items: [], cursor: 0, top: 0, isListing: false, marks: /* @__PURE__ */ new Set() };
+  app.picker = picker;
+  if (kind !== "branches") app.searches[kind] = picker;
+  if (kind === "text") textQuery = textSummary = "";
   if (app.focus !== "picker") app.pickerReturn = app.focus;
   app.focus = "picker";
   filterPicker($);
@@ -12596,19 +12609,23 @@ function showPicker($, kind, title) {
 function searchSoon($) {
   const search = ++textSearches;
   $.clock.after(TYPING_PAUSE_MS, () => {
-    if (search === textSearches) start($, findText($));
+    const picker = app.searches.text;
+    if (search !== textSearches || !picker) return;
+    if (picker.input.text !== textQuery) return start($, findText($));
+    picker.summary = textSummary;
+    touch();
   });
 }
 async function findText($) {
-  const { picker } = app;
-  if (picker?.kind !== "text") return;
+  const picker = app.searches.text;
+  if (!picker) return;
   const search = ++textSearches;
   const query = picker.input.text;
   if (query.trim().length < MIN_TEXT_QUERY) return listMatches(picker, query, [], "");
   picker.summary = "searching\u2026";
   touch();
   const { matches: matches2, isCut } = await searchText($, app.cwd, query, app.scm.root !== void 0);
-  if (search !== textSearches || app.picker !== picker) return;
+  if (search !== textSearches || app.searches.text !== picker) return;
   const files = new Set(matches2.map((match) => match.path)).size;
   const count = `${matches2.length}${isCut ? "+" : ""} in ${files} ${files === 1 ? "file" : "files"}`;
   listMatches(picker, query, matches2, matches2.length === 0 ? "no matches" : count);
@@ -12617,6 +12634,7 @@ async function findText($) {
 }
 function listMatches(picker, query, matches2, summary) {
   textQuery = query;
+  textSummary = summary;
   picker.summary = summary;
   picker.cursor = 0;
   picker.top = 0;
@@ -12644,15 +12662,20 @@ function filterPicker($) {
   if (!picker) return;
   if (picker.kind === "text") return searchSoon($);
   const query = picker.input.text;
-  picker.cursor = 0;
-  picker.top = 0;
+  const letters = query.replace(/\s/g, "");
+  if (picker.kind !== "files" || letters !== fileLetters) {
+    picker.cursor = 0;
+    picker.top = 0;
+  }
   if (picker.kind === "files") {
+    fileLetters = letters;
     picker.items = rankPaths(query, app.tree.index, app.recent, MAX_RESULTS).map((path) => ({
       label: baseName(path),
       detail: path.includes("/") ? dirName(path) : "",
       value: path,
       action: "open"
     }));
+    picker.cursor = Math.max(0, Math.min(picker.cursor, picker.items.length - 1));
   } else {
     const byName = new Map(branches.map((item) => [item.value, item]));
     picker.items = rankPaths(query, [...byName.keys()], [], MAX_RESULTS).flatMap((name2) => byName.get(name2) ?? []);
@@ -12662,6 +12685,8 @@ function filterPicker($) {
   touch();
 }
 function closePicker() {
+  const { picker } = app;
+  if (picker && picker.kind !== "branches") delete app.searches[picker.kind];
   app.picker = void 0;
   app.focus = app.pickerReturn === "view" && !app.view ? "prompt" : app.pickerReturn;
   touch();
@@ -12731,7 +12756,7 @@ function answerConfirm(key2) {
 }
 async function focusOn($, focus) {
   if (focus !== "prompt" && !app.isDraftHeld) await holdDraft($);
-  if (app.picker && (app.picker.kind !== "text" || focus === "files")) closePicker();
+  if (app.picker && (app.picker.kind !== "text" || focus === "files")) app.picker = void 0;
   app.prefix = "";
   app.hasLeader = false;
   app.focus = focus === "view" && !app.view ? "prompt" : focus;

@@ -33,6 +33,7 @@ Search results: Files, Source Control, file finder, branches
   Text search lists the matching lines under each file. Enter shows the file
   at the match. In the file, n and N go to the next and previous one, Space t back to the list
   Esc           back to the whole list, at the file you were on
+  File and text search stay as you left them until Esc: Space f or t goes back, / starts anew
 
 File
   Vim motions, operators, text objects, counts, visual modes, . u Ctrl+R
