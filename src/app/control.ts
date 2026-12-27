@@ -5,7 +5,7 @@ import { allChanges, changesIn, scmRows, shownIn, type ScmRow } from '../scm/row
 import type { Change, Section } from '../scm/status.ts'
 import { latestTurn, openReplay, play, stepFile, stepReplay, stepTurn } from '../replay/player.ts'
 import { closeDir, loadDir, loadIndex, openDir, pollDirs, rebuildRows, reveal, searchTree } from '../tree/model.ts'
-import { alignSides, applyLayout, discardAtCursor, goToHunk, openChange, openNextChange, switchSide, toggleStaged } from '../view/diff.ts'
+import { alignSides, applyLayout, discardAtCursor, goToHunk, openNextChange, switchSide, toggleStaged } from '../view/diff.ts'
 import { leaveFile, openFile, overwriteFile, refreshMarks, reloadFile, saveFile } from '../view/file.ts'
 import { closeView, placeRow, showView } from '../view/open.ts'
 import { outdateColors } from '../io/highlight.ts'
@@ -17,7 +17,8 @@ import { KEY_REPEAT_MS, LEADER_MS } from './keys.ts'
 import { holdDraft } from './prompt-box.ts'
 import { HELP } from './help.ts'
 import { acceptPicker, closePicker, enterResults, filterPicker, markKey, openBranches, openFinder, openTextSearch, pickedMentions } from './picker.ts'
-import { activeVim, app, isTyping, touch, type DiffView, type EngineInterface, type FileView, type Focus, type View } from './state.ts'
+import { movePreview, previewChange, previewFile } from './preview.ts'
+import { activeVim, app, isPreviewing, isTyping, touch, type DiffView, type EngineInterface, type FileView, type Focus, type View } from './state.ts'
 
 const PANE_ID = 'canopy'
 const BUTTON_COUNT = 3
@@ -42,6 +43,10 @@ export function handleKey($: EngineInterface, key: string): boolean {
     return true
   }
   if (app.focus === 'view' && app.view) return viewKey($, app.view, key)
+  if ((key === 'n' || key === 'N') && isPreviewing()) {
+    movePreview($, key === 'n' ? 1 : -1)
+    return true
+  }
   if (app.focus === 'commit') return buttonKey($, key)
   if (app.focus === 'picker') return pickerListKey($, key)
   return app.focus === 'files' ? filesKey($, key) : scmKey($, key)
@@ -365,6 +370,9 @@ function pickerListKey($: EngineInterface, key: string): boolean {
       return true
     }
     case 'Enter': case 'l': case 'Right': acceptPicker($); return true
+    case 'o':
+      if (picker.kind !== 'branches') acceptPicker($, true)
+      return true
     case '/':
       picker.input = new LineInput()
       picker.isListing = false
@@ -430,10 +438,13 @@ export function filesKey($: EngineInterface, key: string): boolean {
     case ']': case '[': app.prefix = key; return true
     case 'l': case 'Right': case 'Enter':
       if (!row) return true
-      if (!row.isDir) leaveFile($, () => start($, openFile($, row.path)))
+      if (!row.isDir) previewFile($, row.path)
       else if (!row.isOpen) start($, openDir($, row.path))
       else if (key === 'Enter') closeDir(row.path)
       else tree.cursor = Math.min(tree.rows.length - 1, tree.cursor + 1)
+      return true
+    case 'o':
+      if (row && !row.isDir) previewFile($, row.path, undefined, true)
       return true
     case 'h': case 'Left': case 'BS': {
       if (!row) return true
@@ -492,7 +503,10 @@ function resultsKey($: EngineInterface, key: string): boolean {
     case 'n': results.cursor = results.cursor === last ? 0 : results.cursor + 1; return true
     case 'N': results.cursor = results.cursor === 0 ? Math.max(0, last) : results.cursor - 1; return true
     case 'Enter': case 'l': case 'Right':
-      if (path !== undefined) leaveFile($, () => start($, openFile($, path)))
+      if (path !== undefined) previewFile($, path)
+      return true
+    case 'o':
+      if (path !== undefined) previewFile($, path, undefined, true)
       return true
     case 'S-Enter': case 'a': {
       const paths = tree.marks.size > 0 ? [...tree.marks].map((marked) => relativePath(app.cwd, marked) + (tree.entries.has(marked) ? '/' : '')) : name === undefined ? [] : [name]
@@ -569,7 +583,7 @@ export function scmKey($: EngineInterface, key: string): boolean {
   switch (key) {
     case 'Enter': case 'l': case 'Right': case 'h': case 'Left':
       if (row?.type === 'section') toggle(scm.collapsed, row.section)
-      else if (row && key !== 'h' && key !== 'Left') leaveFile($, () => start($, openChange($, row.change)))
+      else if (row && key !== 'h' && key !== 'Left') previewChange($, row.change)
       return true
     case 'o':
       if (row?.type === 'change') leaveFile($, () => start($, openFile($, changePath(row.change))))

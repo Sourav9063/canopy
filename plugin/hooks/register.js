@@ -1063,6 +1063,10 @@ function isTyping() {
   if (app.focus === "scm") return app.scm.search !== void 0;
   return app.focus === "view" && app.view !== void 0 && activeVim(app.view).isTyping;
 }
+function isPreviewing() {
+  if (!app.view) return false;
+  return app.focus === "files" || app.focus === "scm" || app.focus === "picker" && app.picker?.kind !== "branches";
+}
 function isModified(view) {
   const { lines } = view.vim;
   if (lines === view.saved) return false;
@@ -1199,10 +1203,11 @@ async function git($, args, options) {
 }
 
 // src/view/open.ts
-async function showView($, view) {
-  await holdDraft($);
+async function showView($, view, takesKeys = () => true) {
+  const isEntered = takesKeys();
+  if (isEntered) await holdDraft($);
   app.view = view;
-  app.focus = "view";
+  if (isEntered) app.focus = "view";
   await placeRow($);
 }
 async function placeRow($) {
@@ -11754,11 +11759,11 @@ function goToPlace(vim, { row, col = 0, query }) {
   if (query === void 0) vim.moveTo({ row, col });
   else vim.showMatch(query, { row, col });
 }
-async function openFile($, path, place) {
+async function openFile($, path, place, takesKeys = () => true) {
   const known = app.view;
   if (known?.kind === "file" && known.path === path) {
     if (place) goToPlace(known.vim, place);
-    return showView($, known);
+    return showView($, known, takesKeys);
   }
   const { text: text2, version } = await readText($, path);
   const { lines, format } = parseText(text2);
@@ -11768,7 +11773,7 @@ async function openFile($, path, place) {
   app.lastPath = path;
   const name = relativePath(app.cwd, path);
   app.recent = [name, ...app.recent.filter((p2) => p2 !== name)].slice(0, MAX_RECENT);
-  await showView($, view);
+  await showView($, view, takesKeys);
   await loadHead($, view);
 }
 async function readText($, path) {
@@ -11853,9 +11858,9 @@ function leaveFile($, then) {
 var MIN_SPLIT_WIDTH = 100;
 var FOLD_CONTEXT = 3;
 var MAX_SIDE_BYTES = 4 * 1024 * 1024;
-async function openChange($, change, near) {
+async function openChange($, change, near, takesKeys = () => true) {
   const path = changePath(change);
-  if (change.section === "conflicts") return openConflict($, path);
+  if (change.section === "conflicts") return openConflict($, path, takesKeys);
   const texts = await readSides($, change, path);
   const label = change.section === "staged" ? "Staged" : change.letter === "U" ? "New file" : "Changes";
   const view = createDiff(path, { type: "change", change }, label, texts.old, texts.new);
@@ -11866,12 +11871,12 @@ async function openChange($, change, near) {
     moveNear(view, near);
     if (near.hunk !== void 0 && view.meta[currentRow(view)]?.hunk === void 0) goToHunk(view, 1) || goToHunk(view, -1);
   } else goToHunk(view, 1, -1);
-  await (known ? replaceView(view) : showView($, view));
+  await (known ? replaceView(view) : showView($, view, takesKeys));
 }
-async function openConflict($, path) {
+async function openConflict($, path, takesKeys) {
   if (!await $.fs.exists(path)) throw new Error("One side deleted this file. Resolve it with git add or git rm.");
   const { lines } = parseText(await $.fs.read(path));
-  await openFile($, path, { row: Math.max(0, lines.findIndex((line) => line.startsWith("<<<<<<<"))) });
+  await openFile($, path, { row: Math.max(0, lines.findIndex((line) => line.startsWith("<<<<<<<"))) }, takesKeys);
 }
 async function replaceView(view) {
   app.view = view;
@@ -12202,12 +12207,12 @@ async function loadIndex($) {
 }
 async function walk($) {
   const files = [];
-  const queue = [app.cwd];
-  for (let n = 0; n < queue.length && n < MAX_WALKED_DIRS && files.length < MAX_WALKED_FILES; n++) {
-    for (const entry of await $.fs.list(queue[n]).catch(() => [])) {
-      const path = joinPath(queue[n], entry.name);
+  const queue2 = [app.cwd];
+  for (let n = 0; n < queue2.length && n < MAX_WALKED_DIRS && files.length < MAX_WALKED_FILES; n++) {
+    for (const entry of await $.fs.list(queue2[n]).catch(() => [])) {
+      const path = joinPath(queue2[n], entry.name);
       if (entry.kind === "file") files.push(relativePath(app.cwd, path));
-      else if (entry.kind === "dir" && !entry.isLink && !SKIPPED_IN_WALK.has(entry.name)) queue.push(path);
+      else if (entry.kind === "dir" && !entry.isLink && !SKIPPED_IN_WALK.has(entry.name)) queue2.push(path);
     }
   }
   return files.sort();
@@ -12361,19 +12366,24 @@ In every Canopy view, Space is the leader key
   Space a       add the whole file, or a file's diff in Source Control
   Space Enter   same as Shift+Enter, for terminals without it
 
+Preview: Enter in any list shows a file or diff, and the keys stay in the list
+  Enter again   go into it. A click and a double click do the same
+  o             go straight into the file
+  n N           next, previous change in a diff; half a page in a file
+
 Files
   j k  gg G  Ctrl+F Ctrl+B   move          l h   open and close folders
-  Enter         open                       Shift+Enter or a   add @path
+  Enter         preview, again to go in    Shift+Enter or a   add @path
   m             mark several, then add     /     search, see below
   ]g [g         next, previous changed file
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
 
 Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
-  j k  n N      move                       Enter   open
+  j k           move                       Enter   preview, again to go in
   a             add @path                  m       mark several, then a
-  Text search lists the matching lines under each file. Enter opens the file
-  at the match, n and N go to the next and previous one, Space t back to the list
+  Text search lists the matching lines under each file. Enter shows the file
+  at the match. In the file, n and N go to the next and previous one, Space t back to the list
   Esc           back to the whole list, at the file you were on
 
 File
@@ -12386,7 +12396,7 @@ File
   Ctrl+W l      to the sidebar             Ctrl+W j   to the prompt
 
 Source Control
-  Enter  diff        o  open file        s  stage or unstage
+  Enter  preview     o  go into file     s  stage or unstage
   S / U or + / -  stage, unstage all     x  discard, u brings it back
   c  write the commit message            gc commit
   b  branches        gp push   gl pull   gf fetch
@@ -12471,6 +12481,63 @@ function parseMatches(output, query, isTruncated) {
     return [{ path, row, col: Math.max(0, at), text: text2 }];
   });
   return { matches: matches2, isCut: isTruncated || lines.length > MAX_MATCHES };
+}
+
+// src/app/preview.ts
+var loading;
+var queue = Promise.resolve();
+var shownMatch = "";
+function previewFile($, path, match, isEntered = false) {
+  const isOpen = app.view?.kind === "file" && app.view.path === path;
+  if (isOpen && (!match || match.key === shownMatch)) return enterView($);
+  const open = () => load($, `file ${path} ${match?.key ?? ""}`, (takesKeys) => {
+    shownMatch = match?.key ?? "";
+    return openFile($, path, match?.place, takesKeys);
+  }, isEntered);
+  if (isOpen) open();
+  else leaveFile($, open);
+}
+function previewChange($, change) {
+  const { view } = app;
+  const isOpen = change.section === "conflicts" ? view?.kind === "file" && view.path === changePath(change) : view?.kind === "diff" && view.source.type === "change" && changeKey(view.source.change) === changeKey(change);
+  if (isOpen) return enterView($);
+  leaveFile($, () => load($, `change ${changeKey(change)}`, (takesKeys) => openChange($, change, void 0, takesKeys)));
+}
+function load($, key2, open, isEntered = false) {
+  if (loading?.key === key2) {
+    loading.isEntered = true;
+    return;
+  }
+  const mine = { key: key2, isEntered };
+  loading = mine;
+  const run = async () => {
+    try {
+      let hasKeys = false;
+      await open(() => hasKeys = mine.isEntered);
+      if (mine.isEntered && !hasKeys) enterView($);
+    } finally {
+      if (loading === mine) loading = void 0;
+    }
+  };
+  queue = queue.then(run, run);
+  start($, queue);
+}
+function enterView($) {
+  const { view } = app;
+  if (!view) return;
+  if (app.picker && app.picker.kind !== "text") app.picker = void 0;
+  start($, showView($, view));
+}
+function movePreview($, direction) {
+  const { view } = app;
+  if (!view) return;
+  app.prefix = "";
+  if (view.kind !== "diff") {
+    const vim = activeVim(view);
+    if (!vim.isTyping) vim.feed(direction === 1 ? "HalfDown" : "HalfUp");
+  } else if (view.source.type === "replay") start($, stepReplay($, view, direction));
+  else if (!goToHunk(view, direction)) goToHunk(view, direction, direction === 1 ? -1 : view.meta.length);
+  touch();
 }
 
 // src/app/picker.ts
@@ -12592,17 +12659,13 @@ function closePicker() {
   app.focus = app.pickerReturn === "view" && !app.view ? "prompt" : app.pickerReturn;
   touch();
 }
-function acceptPicker($) {
+function acceptPicker($, isEntered = false) {
   const item = app.picker?.items[app.picker.cursor];
   if (!item) return;
   const { action, value, at } = item;
-  const isTextSearch = app.picker?.kind === "text";
-  if (!isTextSearch) closePicker();
-  if (action !== "open") return leaveFile($, () => start($, switchBranch($, { name: value, action })));
-  const path = joinPath(app.cwd, value);
-  const open = () => start($, openFile($, path, at && { row: at.row, col: at.col, query: textQuery }));
-  if (app.view?.kind === "file" && app.view.path === path) open();
-  else leaveFile($, open);
+  if (action === "open") return previewFile($, joinPath(app.cwd, value), at && { key: `${textQuery}\0${markKey(item)}`, place: { row: at.row, col: at.col, query: textQuery } }, isEntered);
+  closePicker();
+  leaveFile($, () => start($, switchBranch($, { name: value, action })));
 }
 function markKey(item) {
   return item.line === void 0 ? item.value : `${item.value}\0${item.label}`;
@@ -12637,6 +12700,10 @@ function handleKey($, key2) {
     return true;
   }
   if (app.focus === "view" && app.view) return viewKey($, app.view, key2);
+  if ((key2 === "n" || key2 === "N") && isPreviewing()) {
+    movePreview($, key2 === "n" ? 1 : -1);
+    return true;
+  }
   if (app.focus === "commit") return buttonKey($, key2);
   if (app.focus === "picker") return pickerListKey($, key2);
   return app.focus === "files" ? filesKey($, key2) : scmKey($, key2);
@@ -12955,6 +13022,9 @@ function pickerListKey($, key2) {
     case "Right":
       acceptPicker($);
       return true;
+    case "o":
+      if (picker.kind !== "branches") acceptPicker($, true);
+      return true;
     case "/":
       picker.input = new LineInput();
       picker.isListing = false;
@@ -13033,10 +13103,13 @@ function filesKey($, key2) {
     case "Right":
     case "Enter":
       if (!row) return true;
-      if (!row.isDir) leaveFile($, () => start($, openFile($, row.path)));
+      if (!row.isDir) previewFile($, row.path);
       else if (!row.isOpen) start($, openDir($, row.path));
       else if (key2 === "Enter") closeDir(row.path);
       else tree.cursor = Math.min(tree.rows.length - 1, tree.cursor + 1);
+      return true;
+    case "o":
+      if (row && !row.isDir) previewFile($, row.path, void 0, true);
       return true;
     case "h":
     case "Left":
@@ -13117,7 +13190,10 @@ function resultsKey($, key2) {
     case "Enter":
     case "l":
     case "Right":
-      if (path !== void 0) leaveFile($, () => start($, openFile($, path)));
+      if (path !== void 0) previewFile($, path);
+      return true;
+    case "o":
+      if (path !== void 0) previewFile($, path, void 0, true);
       return true;
     case "S-Enter":
     case "a": {
@@ -13203,7 +13279,7 @@ function scmKey($, key2) {
     case "h":
     case "Left":
       if (row?.type === "section") toggle(scm.collapsed, row.section);
-      else if (row && key2 !== "h" && key2 !== "Left") leaveFile($, () => start($, openChange($, row.change)));
+      else if (row && key2 !== "h" && key2 !== "Left") previewChange($, row.change);
       return true;
     case "o":
       if (row?.type === "change") leaveFile($, () => start($, openFile($, changePath(row.change))));
@@ -14178,7 +14254,7 @@ var MODES = {
 function statusRow(view, width, isFocused, color) {
   const vim = activeVim(view);
   const line = (left2, right = []) => edgeRow(BOTTOM, left2, right, width, color);
-  if (!isFocused) return line([[" Spc Spc Spc  back to this view ", COLORS.muted]]);
+  if (!isFocused) return line([[` ${unfocusedHint(view)} `, COLORS.muted]]);
   if (app.confirm) return line([[` ${app.confirm.question} `, COLORS.modified]]);
   if (vim.mode === "command" || vim.mode === "search") {
     return line([[` ${vim.mode === "command" ? ":" : "/"}${clean(vim.cmdline)}`, COLORS.text], [" ", COLORS.cursorText, COLORS.cursor], [" ", COLORS.text]]);
@@ -14189,6 +14265,12 @@ function statusRow(view, width, isFocused, color) {
   const left = [[` ${mode.name} `, mode.color, void 0, true]];
   if (app.notice) left.push([` ${clean(app.notice.text)} `, app.notice.isError ? COLORS.removed : COLORS.text]);
   return line(left, [[pending ? ` ${pending} ` : "", COLORS.modified], [app.notice ? "" : ` ${selectionSize(vim)}${hints(view, vim)} `, COLORS.muted]]);
+}
+function unfocusedHint(view) {
+  if (app.focus === "prompt") return "Spc Spc Spc  back to this view";
+  if (!isPreviewing()) return "Spc o  back to this view";
+  const move = view.kind !== "diff" ? "half page" : view.source.type === "replay" ? "edit" : "change";
+  return `PREVIEW  n N ${move}  Enter again goes in  Spc Esc close`;
 }
 function selectionSize(vim) {
   if (!vim.isVisual) return "";
@@ -14217,6 +14299,7 @@ var EDGE_BOTTOM = "canopy-edge-bottom";
 var POLL_MS = 2e3;
 var MAX_BURST = 40;
 var BAND_ROWS = 18;
+var PROMPT_ROWS = 8;
 var LEADER_KEYS = "esftbrx? ";
 var sidebarSize = { width: 36, height: 20, isDocked: false };
 var sent = { [VIEW]: 0, [SIDEBAR]: 0, [EDGE_TOP]: 0, [EDGE_BOTTOM]: 0 };
@@ -14325,7 +14408,9 @@ function register(on, options) {
     const { Box, Client } = $.ui.resolve(e);
     if (e.props.id !== app.rowId || !app.view) return Box({ height: 0, children: [] });
     const width = Math.max(20, (e.viewport?.columns ?? 80) - 2);
-    const height = Math.max(6, Math.floor((e.viewport?.rows ?? 30) * app.options.viewHeight / 100));
+    const rows = e.viewport?.rows ?? 30;
+    const room = app.isBandShown ? rows - BAND_ROWS - PROMPT_ROWS : rows;
+    const height = Math.max(6, Math.min(room, Math.floor(rows * app.options.viewHeight / 100)));
     app.viewSize = { width, height };
     return Box({ width, height, children: [Client({ key: VIEW, module: "./viewer.js", width, height, props: viewFrame() })] });
   });
@@ -14533,6 +14618,8 @@ function colorVisible($) {
     }
   }
 }
+var DOUBLE_CLICK_MS = 500;
+var lastClick;
 function pointsIn(data) {
   if (typeof data !== "object" || data === null || !("points" in data) || !Array.isArray(data.points)) return [];
   return data.points.filter(isPoint);
@@ -14558,20 +14645,26 @@ async function pointAtView($, { isDrag, x, y }) {
   touch();
 }
 async function pointAtSidebar($, { isDrag, x, y }) {
-  const zone = sidebarZones.find((z) => z.y === y && x >= z.from && x < z.to);
-  if (isDrag || !zone) return;
-  const { action } = zone;
+  if (isDrag) return;
+  const now = Date.now();
+  const isDouble = lastClick !== void 0 && now - lastClick.at < DOUBLE_CLICK_MS && lastClick.y === y && Math.abs(lastClick.x - x) <= 1;
+  const action = isDouble ? lastClick.action : sidebarZones.find((z) => z.y === y && x >= z.from && x < z.to)?.action;
+  lastClick = void 0;
+  if (!action) return;
+  if (action.type === "file" || action.type === "change" || action.type === "picker") lastClick = { at: now, x, y, action };
   if (action.type === "focus") {
     app.scm.button = void 0;
     return focusOn($, action.focus);
   }
   if (action.type === "picker") {
-    if (app.picker) app.picker.cursor = action.index;
+    if (app.picker) Object.assign(app.picker, { cursor: action.index, isListing: true });
     return acceptPicker($);
   }
   if (action.type === "all") return moveSection($, action.section);
   await focusOn($, action.type === "file" ? "files" : "scm");
   if (action.type === "button") return pressButton($, action.index);
+  app.tree.search = void 0;
+  app.scm.search = void 0;
   if (action.type === "file") {
     ;
     (app.tree.results ?? app.tree).cursor = action.index;

@@ -16,6 +16,6 @@ try:
     keys(t, 'P'); expect(t, 'the draft can still be pasted into', lambda t: 'hello' in prompt(t)); keys(t, 'u'); expect(t, 'and undone', lambda t: prompt(t) == '❯ world')
     keys(t, 'A', '!', ' ', 'x', ' ', ' ', 't'); t.pump(1); keys(t, *'ppx'); t.send('burst'); expect(t, 'insert mode: keys and a burst reach the search', field(t, 'ppxburst')); expect(t, 'and not the prompt', lambda t: prompt(t) == STAND); leave(t, 'world! x')
     keys(t, '\x1b', ' ', ' ', 's'); t.pump(1); keys(t, 'c', *'pdx fix'); expect(t, 'normal mode: commit message', lambda t: 'pdx fix' in t.text() and prompt(t).startswith('❯ -- COMMIT')); keys(t, '\x1b', ' ', 'e'); t.pump(1)
-    keys(t, *'/README', '\r', '\r'); t.pump(1); keys(t, 'i', *'pdx '); expect(t, 'normal mode: editor', lambda t: 'pdx # Demo' in t.text() and prompt(t).startswith('❯ -- INSERT'))
+    keys(t, *'/README', '\r', '\r', '\r'); t.pump(1); keys(t, 'i', *'pdx '); expect(t, 'normal mode: editor', lambda t: 'pdx # Demo' in t.text() and prompt(t).startswith('❯ -- INSERT'))
 finally: t.close()
 sys.exit(t.fails > 0)

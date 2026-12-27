@@ -172,7 +172,10 @@ What building it taught:
 | Prompt | `Space Space f` / `Space Space Space` | Fuzzy file finder / return to the last open file |
 | Tree | `j` `k`, `gg` `G`, `Ctrl+F` `Ctrl+B` | Move |
 | Tree | `l` / `h` | Expand or enter / collapse or go to parent |
-| Tree | `Enter` | Open file, or toggle folder |
+| Every list | `Enter` or click, then `Enter` or double click | Preview with the keyboard still in the list, then go into it |
+| Every list | `o` | Go straight into the file |
+| Every list | `n` / `N` with a preview open | Next / previous change in a diff, half a page in a file |
+| Tree | `Enter` | Preview file, or toggle folder |
 | Tree | `Shift+Enter` | Insert `@path`; folders insert `@dir/` |
 | Tree | `m`, then `Shift+Enter` | Mark several files, then insert them all |
 | Tree | `/`, then `n` / `N` | Search, next, previous |
@@ -254,7 +257,7 @@ Based on the [Replay Theater](https://github.com/anthropics/claude-code-playgrou
 | Prompt / any Canopy view | `Space Space s` / `Space s` | Focus Source Control |
 | Prompt / any Canopy view | `Space Space e` / `Space e` | Back to Files in the same sidebar |
 | Changes | `j` `k` `gg` `G`, `{` `}` | Move by file, by section |
-| Changes | `Enter` or `l` | Open the diff |
+| Changes | `Enter` or `l` | Preview the diff, again to go into it |
 | Changes | `o` | Open the file in the editor |
 | Changes | `s` | Stage or unstage the file, the marked files, or the section |
 | Changes | `S` / `U` | Stage all / unstage all |

@@ -1,11 +1,12 @@
 import { holdDraft } from '../app/prompt-box.ts'
 import { app, touch, type EngineInterface, type View } from '../app/state.ts'
 
-/** Shows a view in a row of its own at the end of the transcript, and gives it the keyboard. */
-export async function showView($: EngineInterface, view: View): Promise<void> {
-  await holdDraft($)
+/** Shows a view in a row of its own at the end of the transcript, and gives it the keyboard unless it is a preview; asked at that moment, as the user may decide while it loads. */
+export async function showView($: EngineInterface, view: View, takesKeys = (): boolean => true): Promise<void> {
+  const isEntered = takesKeys()
+  if (isEntered) await holdDraft($)
   app.view = view
-  app.focus = 'view'
+  if (isEntered) app.focus = 'view'
   await placeRow($)
 }
 

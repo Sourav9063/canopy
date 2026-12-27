@@ -182,6 +182,12 @@ export function isTyping(): boolean {
   return app.focus === 'view' && app.view !== undefined && activeVim(app.view).isTyping
 }
 
+/** Whether `n` and `N` in the list in use move through the view beside it. */
+export function isPreviewing(): boolean {
+  if (!app.view) return false
+  return app.focus === 'files' || app.focus === 'scm' || (app.focus === 'picker' && app.picker?.kind !== 'branches')
+}
+
 export function isModified(view: FileView): boolean {
   const { lines } = view.vim
   if (lines === view.saved) return false

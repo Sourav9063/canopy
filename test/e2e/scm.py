@@ -7,7 +7,7 @@ t = start(160, 45, 'scm', prep); w = t.work
 def ok(name, cond): print('PASS' if cond else 'FAIL', name); return cond
 def status(): return git(w, 'status', '--short')
 try:
-    keys(t, ' ', ' ', 's'); expect(t, 'changes listed', section('Changes', 4)); keys(t, *'/token', gap=.08); keys(t, '\r', '\r'); expect(t, 'diff opens', 'export const t5 = 500'); t.pump(.5); show(t, 'diff')
+    keys(t, ' ', ' ', 's'); expect(t, 'changes listed', section('Changes', 4)); keys(t, *'/token', gap=.08); keys(t, '\r', '\r', '\r'); expect(t, 'diff opens', 'export const t5 = 500'); t.pump(.5); show(t, 'diff')
     keys(t, 's'); expect(t, 'staged message', 'Staged'); d = git(w, 'diff', '--cached'); ok('only the first change is staged', 't5 = 500' in d and 't40 = 4000' not in d)
     expect(t, 'rest still shown', 't40 = 4000'); keys(t, 'x'); expect(t, 'discard asks', 'Discard this change?'); keys(t, 'y'); t.pump(1.2); ok('second change discarded', 't40 = 40\n' in read(t, 'src/auth/token.ts')); ok('first change kept', 't5 = 500' in read(t, 'src/auth/token.ts'))
     keys(t, 'q'); t.pump(.4); keys(t, ' ', 's', 'u'); t.pump(1.2); ok('discard undone', 't40 = 4000' in read(t, 'src/auth/token.ts')); show(t, 'after undo')

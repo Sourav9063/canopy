@@ -16,9 +16,9 @@ const MIN_SPLIT_WIDTH = 100
 const FOLD_CONTEXT = 3
 const MAX_SIDE_BYTES = 4 * 1024 * 1024
 
-export async function openChange($: EngineInterface, change: Change, near?: DiffMeta): Promise<void> {
+export async function openChange($: EngineInterface, change: Change, near?: DiffMeta, takesKeys = (): boolean => true): Promise<void> {
   const path = changePath(change)
-  if (change.section === 'conflicts') return openConflict($, path)
+  if (change.section === 'conflicts') return openConflict($, path, takesKeys)
   const texts = await readSides($, change, path)
   const label = change.section === 'staged' ? 'Staged' : change.letter === 'U' ? 'New file' : 'Changes'
   const view = createDiff(path, { type: 'change', change }, label, texts.old, texts.new)
@@ -30,13 +30,13 @@ export async function openChange($: EngineInterface, change: Change, near?: Diff
     // After staging a change, the next one is what the user wants to look at
     if (near.hunk !== undefined && view.meta[currentRow(view)]?.hunk === undefined) goToHunk(view, 1) || goToHunk(view, -1)
   } else goToHunk(view, 1, -1)
-  await (known ? replaceView(view) : showView($, view))
+  await (known ? replaceView(view) : showView($, view, takesKeys))
 }
 
-async function openConflict($: EngineInterface, path: string): Promise<void> {
+async function openConflict($: EngineInterface, path: string, takesKeys: () => boolean): Promise<void> {
   if (!(await $.fs.exists(path))) throw new Error('One side deleted this file. Resolve it with git add or git rm.')
   const { lines } = parseText(await $.fs.read(path))
-  await openFile($, path, { row: Math.max(0, lines.findIndex((line) => line.startsWith('<<<<<<<'))) })
+  await openFile($, path, { row: Math.max(0, lines.findIndex((line) => line.startsWith('<<<<<<<'))) }, takesKeys)
 }
 
 async function replaceView(view: DiffView): Promise<void> {

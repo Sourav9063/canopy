@@ -6,7 +6,7 @@ def stats(a): a = sorted(a); return f'n={len(a)} p50={a[len(a)//2]:.0f} p95={a[i
 mode = sys.argv[1]; t = start(160, 45, 'feel' + mode, big); random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
 def cpu(): return sum(float(x) for x in subprocess.run(['ps', '-o', '%cpu=', '-p', str(t.pid)], capture_output=True, text=True).stdout.split())
 try:
-    keys(t, 'my draft'); keys(t, ' ', ' ', 'e'); t.pump(1.2); keys(t, *('/big' if mode == 'speed' else '/README'), gap=.08); t.pump(.4); keys(t, '\r', '\r'); t.pump(1.5)
+    keys(t, 'my draft'); keys(t, ' ', ' ', 'e'); t.pump(1.2); keys(t, *('/big' if mode == 'speed' else '/README'), gap=.08); t.pump(.4); keys(t, '\r', '\r', '\r'); t.pump(1.5)
     if mode == 'speed':
         t.pump(2); print('colored', len({t.screen.buffer[20][x].fg for x in range(10, 90)}) > 3); out = []; miss = 0
         for i in range(120):

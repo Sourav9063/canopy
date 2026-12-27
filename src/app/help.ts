@@ -14,19 +14,24 @@ In every Canopy view, Space is the leader key
   Space a       add the whole file, or a file's diff in Source Control
   Space Enter   same as Shift+Enter, for terminals without it
 
+Preview: Enter in any list shows a file or diff, and the keys stay in the list
+  Enter again   go into it. A click and a double click do the same
+  o             go straight into the file
+  n N           next, previous change in a diff; half a page in a file
+
 Files
   j k  gg G  Ctrl+F Ctrl+B   move          l h   open and close folders
-  Enter         open                       Shift+Enter or a   add @path
+  Enter         preview, again to go in    Shift+Enter or a   add @path
   m             mark several, then add     /     search, see below
   ]g [g         next, previous changed file
   y copy path   H dotfiles   I ignored files   W close folders   R refresh
 
 Search results: Files, Source Control, file finder, branches
   type, then Enter   move into the matches
-  j k  n N      move                       Enter   open
+  j k           move                       Enter   preview, again to go in
   a             add @path                  m       mark several, then a
-  Text search lists the matching lines under each file. Enter opens the file
-  at the match, n and N go to the next and previous one, Space t back to the list
+  Text search lists the matching lines under each file. Enter shows the file
+  at the match. In the file, n and N go to the next and previous one, Space t back to the list
   Esc           back to the whole list, at the file you were on
 
 File
@@ -39,7 +44,7 @@ File
   Ctrl+W l      to the sidebar             Ctrl+W j   to the prompt
 
 Source Control
-  Enter  diff        o  open file        s  stage or unstage
+  Enter  preview     o  go into file     s  stage or unstage
   S / U or + / -  stage, unstage all     x  discard, u brings it back
   c  write the commit message            gc commit
   b  branches        gp push   gl pull   gf fetch

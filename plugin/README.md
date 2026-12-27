@@ -39,10 +39,11 @@ At the prompt, press `Space Space` and then:
 
 Inside Canopy, `Space` is the leader key; in a commit message or a search, press it twice. `Space ?` lists every key.
 
-- **Files:** `h j k l`, `Enter` to open, `a` or `Shift+Enter` to add `@path` to your message, `m` to mark several first.
-- **Search:** `/`, type, `Enter`. Then `j` `k` move through the matches, `a` adds, `m` marks, `Enter` opens and `Esc` goes back.
+- **Preview:** `Enter` or a click in any list shows the file or diff and leaves the keys in the list. `Enter` again or a double click goes into it, and `o` goes straight into the file. Meanwhile `n` and `N` go through a diff's changes, or half pages of a file.
+- **Files:** `h j k l`, `Enter` to preview, `a` or `Shift+Enter` to add `@path` to your message, `m` to mark several first.
+- **Search:** `/`, type, `Enter`. Then `j` `k` move through the matches, `a` adds, `m` marks, `Enter` previews and `Esc` goes back.
 - **File:** Vim motions, operators, text objects and visual modes. `Shift+Enter` adds the selected lines. `Space w` saves, `Space Esc` closes.
-- **Source Control:** `Enter` for a side-by-side diff, `s` to stage, `c` to write a message, `gc` to commit, `gp` to push, `x` to discard and `u` to undo that.
+- **Source Control:** `Enter` to preview a side-by-side diff, `s` to stage, `c` to write a message, `gc` to commit, `gp` to push, `x` to discard and `u` to undo that.
 - **Diff:** `s` stages the change under the cursor or only the selected lines. `n` and `N` go to the next and previous change, `]f` to the next file.
 - **Replay:** `n` goes to Claude's next edit, `N` to the previous one.
 

@@ -1,4 +1,4 @@
-import { activeVim, app, isModified, type DiffSide, type DiffView, type FileView, type View } from '../app/state.ts'
+import { activeVim, app, isModified, isPreviewing, type DiffSide, type DiffView, type FileView, type View } from '../app/state.ts'
 import { ordered } from '../editor/text.ts'
 import type { Vim } from '../editor/vim.ts'
 import { colorsAt } from '../io/highlight.ts'
@@ -283,7 +283,7 @@ const MODES: Record<Vim['mode'], { name: string; color: string }> = {
 function statusRow(view: View, width: number, isFocused: boolean, color: string): Run[] {
   const vim = activeVim(view)
   const line = (left: readonly Run[], right: readonly Run[] = []) => edgeRow(BOTTOM, left, right, width, color)
-  if (!isFocused) return line([[' Spc Spc Spc  back to this view ', COLORS.muted]])
+  if (!isFocused) return line([[` ${unfocusedHint(view)} `, COLORS.muted]])
   if (app.confirm) return line([[` ${app.confirm.question} `, COLORS.modified]])
   if (vim.mode === 'command' || vim.mode === 'search') {
     return line([[` ${vim.mode === 'command' ? ':' : '/'}${clean(vim.cmdline)}`, COLORS.text], [' ', COLORS.cursorText, COLORS.cursor], [' ', COLORS.text]])
@@ -294,6 +294,13 @@ function statusRow(view: View, width: number, isFocused: boolean, color: string)
   const left: Run[] = [[` ${mode.name} `, mode.color, undefined, true]]
   if (app.notice) left.push([` ${clean(app.notice.text)} `, app.notice.isError ? COLORS.removed : COLORS.text])
   return line(left, [[pending ? ` ${pending} ` : '', COLORS.modified], [app.notice ? '' : ` ${selectionSize(vim)}${hints(view, vim)} `, COLORS.muted]])
+}
+
+function unfocusedHint(view: View): string {
+  if (app.focus === 'prompt') return 'Spc Spc Spc  back to this view'
+  if (!isPreviewing()) return 'Spc o  back to this view'
+  const move = view.kind !== 'diff' ? 'half page' : view.source.type === 'replay' ? 'edit' : 'change'
+  return `PREVIEW  n N ${move}  Enter again goes in  Spc Esc close`
 }
 
 function selectionSize(vim: Vim): string {

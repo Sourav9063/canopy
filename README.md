@@ -21,6 +21,7 @@ Point at code and it lands in your message. Change code and Claude is told about
 ## Features
 
 - **Files:** a tree with Git colors, search, marking, and toggles for dotfiles and ignored files.
+- **Preview:** `Enter` shows a file or diff and leaves the keys in the list. `Enter` again goes into it.
 - **File search and text search:** find a file from a few letters, or any text in the project.
 - **Editor:** Vim motions, operators, text objects, visual modes, undo and repeat, with syntax highlighting for 24 languages and marks for changed lines.
 - **Source Control:** stage, commit, push, pull, fetch, discard with undo, and branches. Claude can draft the commit message.
@@ -93,14 +94,26 @@ claude plugin marketplace remove canopy
 ## First five minutes
 
 1. The sidebar is open when a session starts, and the prompt has the keys. Press `Space` twice, then `e`, to move to the file tree. `/canopy` does the same.
-2. Move with `j` and `k`, open folders with `l`, and press `Enter` on a file.
+2. Move with `j` and `k`, open folders with `l`, and press `Enter` on a file for a preview. Press `Enter` again to go into it.
 3. In the file, press `V`, select some lines with `j`, and press `Shift+Enter`. `@path#L3-7` is now in your message.
 4. Press `Space p` to go back to the prompt, and type your question.
-5. Press `Space Space s` to see your Git changes, and `Enter` on one for its diff.
+5. Press `Space Space s` to see your Git changes, and `Enter` on one to preview its diff.
 
 `Space ?` lists every key at any time. A blue border shows which part has the keys.
 
 ## Usage
+
+### Preview
+
+In every list (files, search results, file search, text search and Source Control), the first `Enter` on a row opens a preview. The keys stay in the list, so `j` and `k` go on to the next row. Press `Enter` again on the same row to move into the file or diff. `o` skips the preview and goes straight into the file, also from a change in Source Control.
+
+While a preview is open, `n` and `N` in the list move through it:
+
+- **Diff:** the next and previous change, going around at the ends.
+- **File:** half a page down and up, like `Ctrl+D` and `Ctrl+U` in Vim.
+- **Replay:** the next and previous edit.
+
+The mouse works the same way: click a row for a preview, and double-click it, or click it again, to move into it. `Space Esc` closes the preview. `Space o` moves into it from anywhere in Canopy.
 
 ### Files
 
@@ -119,14 +132,14 @@ The tree follows your project, with the same colors as VS Code: yellow for modif
 
 1. Press `/` and type part of a name. The tree turns into a list of matches.
 2. Press `Enter` to move into the matches.
-3. Use `j` and `k` to move, `a` to add, `m` to mark, and `Enter` to open.
+3. Use `j` and `k` to move, `a` to add, `m` to mark, and `Enter` to preview.
 4. Press `Esc` to go back to the tree, at the file you were on.
 
 Search works the same way in Source Control, where `s`, `S` and `x` then act on the matches only.
 
 ![File search](docs/images/file-search.png)
 
-`Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again opens one. Files you opened recently rank higher.
+`Space f` finds a file from a few letters in order: `authses` finds `src/auth/session.ts`. As in the search, `Enter` moves into the matches for `j`, `k`, `a` and `m`, and `Enter` again previews one. Files you opened recently rank higher.
 
 ### Text search
 
@@ -135,7 +148,7 @@ Search works the same way in Source Control, where `s`, `S` and `x` then act on 
 `Space t` searches the text of your project, and `Space Space t` does it from the prompt. Ignored and binary files are left out. Capital letters count only when you type one.
 
 1. Type at least two letters. Each file is listed with its matching lines below it.
-2. Press `Enter` to move into the list, and `Enter` again on a file or a line. The file opens at the match, with the line and the text highlighted.
+2. Press `Enter` to move into the list, and `Enter` again on a file or a line. A preview opens at the match, with the line and the text highlighted. One more `Enter` moves into it.
 3. Press `n` and `N` in the file for the next and previous match.
 4. Press `Space t` to go back to the list. `/` starts a new search there, and `Esc` closes it.
 
@@ -184,7 +197,7 @@ After Claude edits files, a line above the prompt shows how many edits there wer
 
 ### Mouse
 
-Click a file, folder, change, button or the message box. Click `+` or `−` beside a section to stage or unstage it. Drag in a file to select text.
+Click a file or change to preview it, and double-click to move into it. Folders, buttons and the message box can be clicked too. Click `+` or `−` beside a section to stage or unstage it. Drag in a file to select text.
 
 ## Keybindings
 
@@ -235,7 +248,9 @@ While you type in a commit message or a search, press `Space` twice and then the
 | --- | --- |
 | `j` `k` `gg` `G` `Ctrl+F` `Ctrl+B` | Move |
 | `l` `h` | Open, close a folder |
-| `Enter` | Open a file; open or close a folder |
+| `Enter` | Preview a file, again to go into it; open or close a folder |
+| `o` | Go straight into the file |
+| `n` `N` | Half a page down, up in the preview |
 | `a` or `Shift+Enter` | Add `@path` to your message |
 | `m` | Mark |
 | `/` | Search |
@@ -252,10 +267,12 @@ While you type in a commit message or a search, press `Space` twice and then the
 | Key | Action |
 | --- | --- |
 | `Enter` while typing | Move into the matches |
-| `j` `k` or `n` `N` | Move |
+| `j` `k` | Move |
+| `n` `N` | Move; with a preview open, half a page down, up in it |
 | `a` or `Shift+Enter` | Add the file, or all marked files |
 | `m` | Mark and go to the next one |
-| `Enter` | Open |
+| `Enter` | Preview, again to go into it |
+| `o` | Go straight into the file, at the match in text search |
 | `/` | New search |
 | `i` | Change the search |
 | `Esc` | Back to the full list |
@@ -291,10 +308,11 @@ Vim keys that work:
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Diff, or fold a section |
+| `Enter` | Preview the diff, again to go into it; fold a section |
+| `n` `N` | Next, previous change in the preview |
 | `{` `}` | Previous, next section |
 | `/` | Search |
-| `o` | Open the file |
+| `o` | Go straight into the file |
 | `s` | Stage or unstage |
 | `S` or `+` | Stage all |
 | `U` or `-` | Unstage all |

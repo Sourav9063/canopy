@@ -6,8 +6,9 @@ import { repoRoot } from '../scm/repo.ts'
 import { loadIndex } from '../tree/model.ts'
 import { rankPaths } from '../tree/fuzzy.ts'
 import { searchText, type TextMatch } from '../tree/text-search.ts'
-import { leaveFile, openFile } from '../view/file.ts'
+import { leaveFile } from '../view/file.ts'
 import { start } from './feedback.ts'
+import { previewFile } from './preview.ts'
 import { holdDraft, syncPrompt } from './prompt-box.ts'
 import { app, touch, type EngineInterface, type Picker, type PickerItem } from './state.ts'
 
@@ -144,18 +145,13 @@ export function closePicker(): void {
   touch()
 }
 
-export function acceptPicker($: EngineInterface): void {
+export function acceptPicker($: EngineInterface, isEntered = false): void {
   const item = app.picker?.items[app.picker.cursor]
   if (!item) return
   const { action, value, at } = item
-  const isTextSearch = app.picker?.kind === 'text'
-  // Text matches stay listed, to go on to the next file from there
-  if (!isTextSearch) closePicker()
-  if (action !== 'open') return leaveFile($, () => start($, switchBranch($, { name: value, action })))
-  const path = joinPath(app.cwd, value)
-  const open = () => start($, openFile($, path, at && { row: at.row, col: at.col, query: textQuery }))
-  if (app.view?.kind === 'file' && app.view.path === path) open()
-  else leaveFile($, open)
+  if (action === 'open') return previewFile($, joinPath(app.cwd, value), at && { key: `${textQuery}\0${markKey(item)}`, place: { row: at.row, col: at.col, query: textQuery } }, isEntered)
+  closePicker()
+  leaveFile($, () => start($, switchBranch($, { name: value, action })))
 }
 
 export function markKey(item: PickerItem): string {

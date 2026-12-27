@@ -28,6 +28,8 @@ const POLL_MS = 2000
 /** Longer text at a command prompt is a paste, not a burst of keys. */
 const MAX_BURST = 40
 const BAND_ROWS = 18
+/** The prompt box with its borders and the lines around it. */
+const PROMPT_ROWS = 8
 const LEADER_KEYS = 'esftbrx? '
 
 const sidebarSize = { width: 36, height: 20, isDocked: false }
@@ -152,7 +154,10 @@ export function register(on: On, options: PluginOptions): void {
     const { Box, Client } = $.ui.resolve(e)
     if (e.props.id !== app.rowId || !app.view) return Box({ height: 0, children: [] })
     const width = Math.max(20, (e.viewport?.columns ?? 80) - 2)
-    const height = Math.max(6, Math.floor(((e.viewport?.rows ?? 30) * app.options.viewHeight) / 100))
+    const rows = e.viewport?.rows ?? 30
+    // Beside a sidebar above the prompt, a preview gets what is left
+    const room = app.isBandShown ? rows - BAND_ROWS - PROMPT_ROWS : rows
+    const height = Math.max(6, Math.min(room, Math.floor((rows * app.options.viewHeight) / 100)))
     app.viewSize = { width, height }
     return Box({ width, height, children: [Client({ key: VIEW, module: './viewer.js', width, height, props: viewFrame() })] })
   })
@@ -394,6 +399,9 @@ function colorVisible($: EngineInterface): void {
 
 // ---- mouse ----
 
+const DOUBLE_CLICK_MS = 500
+let lastClick: { at: number; x: number; y: number; action: (typeof sidebarZones)[number]['action'] } | undefined
+
 type Point = { id: number; isDrag: boolean; x: number; y: number }
 
 function pointsIn(data: unknown): Point[] {
@@ -425,20 +433,28 @@ async function pointAtView($: EngineInterface, { isDrag, x, y }: Point): Promise
 }
 
 async function pointAtSidebar($: EngineInterface, { isDrag, x, y }: Point): Promise<void> {
-  const zone = sidebarZones.find((z) => z.y === y && x >= z.from && x < z.to)
-  if (isDrag || !zone) return
-  const { action } = zone
+  if (isDrag) return
+  const now = Date.now()
+  // The first click can move the rows, as the part in use gets more room; the second still means the same row
+  const isDouble = lastClick !== undefined && now - lastClick.at < DOUBLE_CLICK_MS && lastClick.y === y && Math.abs(lastClick.x - x) <= 1
+  const action = isDouble ? lastClick!.action : sidebarZones.find((z) => z.y === y && x >= z.from && x < z.to)?.action
+  lastClick = undefined
+  if (!action) return
+  if (action.type === 'file' || action.type === 'change' || action.type === 'picker') lastClick = { at: now, x, y, action }
   if (action.type === 'focus') {
     app.scm.button = undefined
     return focusOn($, action.focus)
   }
   if (action.type === 'picker') {
-    if (app.picker) app.picker.cursor = action.index
+    if (app.picker) Object.assign(app.picker, { cursor: action.index, isListing: true })
     return acceptPicker($)
   }
   if (action.type === 'all') return moveSection($, action.section)
   await focusOn($, action.type === 'file' ? 'files' : 'scm')
   if (action.type === 'button') return pressButton($, action.index)
+  // The keys move through the matches now, as after Enter in the search
+  app.tree.search = undefined
+  app.scm.search = undefined
   if (action.type === 'file') {
     ;(app.tree.results ?? app.tree).cursor = action.index
     filesKey($, 'Enter')

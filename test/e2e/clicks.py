@@ -5,7 +5,7 @@ def find(s): return next((l.index(s), y) for y, l in enumerate(t.text().split('\
 def click(x, y):
     t.send(f'\x1b[<0;{x+1};{y+1}M'); t.pump(hold); t.send(f'\x1b[<0;{x+1};{y+1}m')
 try:
-    keys(t, ' ', ' ', 'e'); t.pump(1.5); keys(t, *'/README', gap=.1); keys(t, '\r', '\r'); t.pump(1.5)
+    keys(t, ' ', ' ', 'e'); t.pump(1.5); keys(t, *'/README', gap=.1); keys(t, '\r', '\r', '\r'); t.pump(1.5)
     for i in range(14):
         x, y = find('⎇ main'); click(x, y)
         if not t.pump(2, lambda t: 'feature/login' in t.text()): lost += 1; print('lost', i, 'NORMAL' in t.text())

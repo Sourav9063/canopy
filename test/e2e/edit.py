@@ -4,7 +4,7 @@ t = start(160, 45, 'edit', port=port)
 def sent(): return json.dumps([b for b in fake_model.BODIES if b.get('tools')][-1]['messages'])
 def submit(text): n = len(fake_model.BODIES); keys(t, text); t.pump(.4); keys(t, '\r'); t.pump(6, lambda t: len(fake_model.BODIES) > n); t.pump(2)
 try:
-    expect(t, 'sidebar is open in a new session', 'Source Control'); keys(t, 'd', 'r'); t.pump(.3); expect(t, 'the prompt keeps the keys', lambda t: prompt(t) == '❯ dr'); keys(t, ' ', ' ', 'e'); t.pump(1.5); keys(t, *'/sess', gap=.1); t.pump(.6); keys(t, '\r', '\r'); expect(t, 'file opens', 'export async function refresh')
+    expect(t, 'sidebar is open in a new session', 'Source Control'); keys(t, 'd', 'r'); t.pump(.3); expect(t, 'the prompt keeps the keys', lambda t: prompt(t) == '❯ dr'); keys(t, ' ', ' ', 'e'); t.pump(1.5); keys(t, *'/sess', gap=.1); t.pump(.6); keys(t, '\r', '\r', '\r'); expect(t, 'file opens', 'export async function refresh')
     keys(t, 'j', 'j', 'o'); t.pump(.4); keys(t, *'// added line', gap=.03); expect(t, 'text shows while typing', '// added line'); keys(t, '\x1b'); t.pump(.3)
     expect(t, 'draft is back after Esc', lambda t: prompt(t) == '❯ dr'); expect(t, 'unsaved mark', 'session.ts ●')
     keys(t, ' ', '\x1b'); expect(t, 'closing asks', 'Save changes to session.ts?'); keys(t, '\x1b'); t.pump(.3)

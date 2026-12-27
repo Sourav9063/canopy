@@ -19,11 +19,11 @@ function goToPlace(vim: Vim, { row, col = 0, query }: Place): void {
   else vim.showMatch(query, { row, col })
 }
 
-export async function openFile($: EngineInterface, path: string, place?: Place): Promise<void> {
+export async function openFile($: EngineInterface, path: string, place?: Place, takesKeys = (): boolean => true): Promise<void> {
   const known = app.view
   if (known?.kind === 'file' && known.path === path) {
     if (place) goToPlace(known.vim, place)
-    return showView($, known)
+    return showView($, known, takesKeys)
   }
   const { text, version } = await readText($, path)
   const { lines, format } = parseText(text)
@@ -33,7 +33,7 @@ export async function openFile($: EngineInterface, path: string, place?: Place):
   app.lastPath = path
   const name = relativePath(app.cwd, path)
   app.recent = [name, ...app.recent.filter((p) => p !== name)].slice(0, MAX_RECENT)
-  await showView($, view)
+  await showView($, view, takesKeys)
   await loadHead($, view)
 }
 
