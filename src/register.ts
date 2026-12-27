@@ -66,8 +66,12 @@ export function register(on: On, options: PluginOptions): void {
   })
 
   on('ui.key', { component: 'Prompt' }, async ($, e, next) => {
-    if (app.focus === 'prompt') return (await isLeaderKey($, e)) ? {} : next(e)
     const key = keyName(e)
+    if (app.focus === 'prompt') {
+      if (await isLeaderKey($, e)) return {}
+      if (isPrintable(key) || key === 'Esc') app.isBoxInserting = false
+      return next(e)
+    }
     if (app.hasLongPaste) {
       // Submitting is what reveals the pasted text; the submit hook below takes it from there
       if (key === 'Enter') return next(e)
@@ -77,7 +81,13 @@ export function register(on: On, options: PluginOptions): void {
     }
     if (isTyping()) {
       // Text goes through prompt.edit alone; the two events can overtake each other
-      if (isPrintable(key)) return next(e)
+      if (isPrintable(key)) {
+        if (app.isBoxInserting) return next(e)
+        // In Vim's normal mode the box would run the key as a command, `p` pasting over the stand-in
+        typeText($, key, 0)
+        syncPrompt($)
+        return {}
+      }
       await $.prompt.read()
     }
     const isTaken = handleKey($, key)
@@ -95,6 +105,7 @@ export function register(on: On, options: PluginOptions): void {
     return key === 'Esc' && app.focus === 'prompt' ? next(e) : {}
   })
   on('prompt.edit', ($, e, next) => {
+    app.isBoxInserting = true
     if (app.focus === 'prompt') return leadFromBurst($, e) ?? next(e)
     return editElsewhere($, e)
   })
@@ -107,6 +118,10 @@ export function register(on: On, options: PluginOptions): void {
       app.hasLongPaste = true
       app.notice = { text: 'Long paste: press Enter to insert it here', isError: false }
       touch()
+    } else if (e.text !== standIn()) {
+      // Keys that arrived together in Vim's normal mode ran as commands on the stand-in
+      app.boxText = e.text
+      syncPrompt($)
     }
     return next(e)
   })

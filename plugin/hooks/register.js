@@ -982,6 +982,8 @@ var app = {
   draft: { text: "", cursor: 0 },
   /** What the prompt box holds as far as the mod knows: the draft, or a stand-in while the user types elsewhere. */
   boxText: "",
+  /** Whether typed characters reach the prompt box as text. In normal mode of Claude Code's Vim setting they are commands, which raise no `prompt.edit`. */
+  isBoxInserting: true,
   isDraftHeld: false,
   /** A long paste waits in the prompt box, where only a submission reveals its text. */
   hasLongPaste: false,
@@ -14233,8 +14235,12 @@ function register(on, options) {
     return {};
   });
   on("ui.key", { component: "Prompt" }, async ($, e, next) => {
-    if (app.focus === "prompt") return await isLeaderKey($, e) ? {} : next(e);
     const key2 = keyName(e);
+    if (app.focus === "prompt") {
+      if (await isLeaderKey($, e)) return {};
+      if (isPrintable(key2) || key2 === "Esc") app.isBoxInserting = false;
+      return next(e);
+    }
     if (app.hasLongPaste) {
       if (key2 === "Enter") return next(e);
       app.hasLongPaste = false;
@@ -14242,7 +14248,12 @@ function register(on, options) {
       app.boxText = "";
     }
     if (isTyping()) {
-      if (isPrintable(key2)) return next(e);
+      if (isPrintable(key2)) {
+        if (app.isBoxInserting) return next(e);
+        typeText($, key2, 0);
+        syncPrompt($);
+        return {};
+      }
       await $.prompt.read();
     }
     const isTaken = handleKey($, key2);
@@ -14259,6 +14270,7 @@ function register(on, options) {
     return key2 === "Esc" && app.focus === "prompt" ? next(e) : {};
   });
   on("prompt.edit", ($, e, next) => {
+    app.isBoxInserting = true;
     if (app.focus === "prompt") return leadFromBurst($, e) ?? next(e);
     return editElsewhere($, e);
   });
@@ -14271,6 +14283,9 @@ function register(on, options) {
       app.hasLongPaste = true;
       app.notice = { text: "Long paste: press Enter to insert it here", isError: false };
       touch();
+    } else if (e.text !== standIn()) {
+      app.boxText = e.text;
+      syncPrompt($);
     }
     return next(e);
   });

@@ -87,6 +87,8 @@ export const app = {
   draft: { text: '', cursor: 0 } as PromptBox,
   /** What the prompt box holds as far as the mod knows: the draft, or a stand-in while the user types elsewhere. */
   boxText: '',
+  /** Whether typed characters reach the prompt box as text. In normal mode of Claude Code's Vim setting they are commands, which raise no `prompt.edit`. */
+  isBoxInserting: true,
   isDraftHeld: false,
   /** A long paste waits in the prompt box, where only a submission reveals its text. */
   hasLongPaste: false,
