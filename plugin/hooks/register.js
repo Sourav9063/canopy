@@ -12513,7 +12513,11 @@ function load($, key2, open, isEntered = false) {
   const run = async () => {
     try {
       let hasKeys = false;
-      await open(() => hasKeys = mine.isEntered);
+      await open(() => {
+        hasKeys = mine.isEntered;
+        if (hasKeys) leavePicker();
+        return hasKeys;
+      });
       if (mine.isEntered && !hasKeys) enterView($);
     } finally {
       if (loading === mine) loading = void 0;
@@ -12525,8 +12529,11 @@ function load($, key2, open, isEntered = false) {
 function enterView($) {
   const { view } = app;
   if (!view) return;
-  if (app.picker && app.picker.kind !== "text") app.picker = void 0;
+  leavePicker();
   start($, showView($, view));
+}
+function leavePicker() {
+  if (app.picker && app.picker.kind !== "text") app.picker = void 0;
 }
 function movePreview($, direction) {
   const { view } = app;

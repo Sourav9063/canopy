@@ -25,6 +25,6 @@ try:
     keys(t, ' ', 'e', *'/token', '\r', 'o', gap=.1); expect(t, 'o goes into a search result', lambda t: entered(t) and 't1 = 1' in t.text())
     keys(t, ' ', 'f'); t.pump(.6); keys(t, *'session', '\r', 'o', gap=.1); expect(t, 'o goes into a found file', lambda t: entered(t) and 'function refresh' in t.text() and 'File search' not in t.text())
     keys(t, ' ', 't'); t.pump(.5); keys(t, *'t40', gap=.1); t.pump(1); keys(t, '\r', 'j', 'o'); expect(t, 'o goes to the text match', lambda t: entered(t) and at() == 40)
-    keys(t, ' ', 's'); t.pump(.5); keys(t, 'G', 'o'); expect(t, 'o in Source Control goes into the file', lambda t: entered(t) and 't1 = 1' in t.text() and 'q close' not in t.text())
+    keys(t, ' ', 's'); t.pump(.5); keys(t, 'g', 'g', 'j', 'o'); expect(t, 'o in Source Control goes into the file', lambda t: entered(t) and '# Demo' in t.text() and 'q close' not in t.text())
     keys(t, ' ', 'e'); t.pump(.4); keys(t, ' ', 'p'); t.pump(.4); ok('draft kept', prompt(t) == '❯ d'); keys(t, 'n'); t.pump(.3); ok('n types at the prompt', prompt(t) == '❯ dn')
 finally: t.close()

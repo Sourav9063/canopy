@@ -49,7 +49,11 @@ function load($: EngineInterface, key: string, open: (takesKeys: () => boolean) 
   const run = async () => {
     try {
       let hasKeys = false
-      await open(() => (hasKeys = mine.isEntered))
+      await open(() => {
+        hasKeys = mine.isEntered
+        if (hasKeys) leavePicker()
+        return hasKeys
+      })
       // A diff that replaces another one leaves the keyboard where it is
       if (mine.isEntered && !hasKeys) enterView($)
     } finally {
@@ -63,9 +67,13 @@ function load($: EngineInterface, key: string, open: (takesKeys: () => boolean) 
 function enterView($: EngineInterface): void {
   const { view } = app
   if (!view) return
-  // Text matches stay listed, to go on to the next file from there
-  if (app.picker && app.picker.kind !== 'text') app.picker = undefined
+  leavePicker()
   start($, showView($, view))
+}
+
+/** Text matches stay listed, to go on to the next file from there. */
+function leavePicker(): void {
+  if (app.picker && app.picker.kind !== 'text') app.picker = undefined
 }
 
 /** Goes through a diff's changes, a replay's edits or a file's half pages, with the keyboard still in the list. */
